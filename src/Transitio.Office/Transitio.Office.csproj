@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>Transitio.Office</PackageId>
+    <Authors>Transitio</Authors>
+    <Description>Dependency-free PDF, Word, and Excel document generation for .NET, built entirely on the base class library</Description>
+    <PackageTags>pdf word excel xlsx docx office document-generation dependency-free</PackageTags>
+    <RepositoryUrl>GitHub - Transitio/Transitio: Lightweight, high-performance .NET libraries for object mapping, depen…</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>GitHub - Transitio/Transitio: Lightweight, high-performance .NET libraries for object mapping, depen…</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <PackageOutputPath>./nupkgs</PackageOutputPath>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>logo.png</PackageIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Transitio.Office.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE.txt" Pack="true" PackagePath="\" />
+    <None Include="..\..\logo.png" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

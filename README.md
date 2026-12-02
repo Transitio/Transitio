@@ -1,13 +1,14 @@
 # Transitio
  
-[![NuGet](https://img.shields.io/nuget/v/Transitio.Mapper)](NuGet Gallery | Transitio.Mapper 1.3.0)
-[![NuGet](https://img.shields.io/nuget/v/Transitio.Dependency)](NuGet Gallery | Transitio.Dependency 1.3.0)
-[![NuGet](https://img.shields.io/nuget/v/Transitio.Validation)](NuGet Gallery | Transitio.Validation 1.3.0)
-[![NuGet](https://img.shields.io/nuget/v/Transitio.Mediator)](NuGet Gallery | Transitio.Mediator 1.3.0)
-[![NuGet](https://img.shields.io/nuget/v/Transitio.Assertions)](NuGet Gallery | Transitio.Assertions 1.3.0)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Mapper)](https://www.nuget.org/packages/Transitio.Mapper)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Dependency)](https://www.nuget.org/packages/Transitio.Dependency)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Validation)](https://www.nuget.org/packages/Transitio.Validation)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Mediator)](https://www.nuget.org/packages/Transitio.Mediator)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Assertions)](https://www.nuget.org/packages/Transitio.Assertions)
 [![NuGet](https://img.shields.io/nuget/v/Transitio.Logging)](https://www.nuget.org/packages/Transitio.Logging)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Office)](https://www.nuget.org/packages/Transitio.Office)
  
-Lightweight, high-performance .NET libraries for object mapping, dependency injection, validation, an in-process mediator, and structured logging context. Targets .NET 8 & .NET 10.
+Lightweight, high-performance .NET libraries for object mapping, dependency injection, validation, an in-process mediator, structured logging context, and dependency-free PDF/Word/Excel generation. Targets .NET 8 & .NET 10.
  
 ## Install
  
@@ -18,6 +19,7 @@ dotnet add package Transitio.Validation   # object validation
 dotnet add package Transitio.Mediator     # in-process mediator
 dotnet add package Transitio.Assertions   # fluent test assertions
 dotnet add package Transitio.Logging      # structured, correlation-aware logging context
+dotnet add package Transitio.Office       # PDF, Word, and Excel generation
 ```
  
 ## Quick start
@@ -44,6 +46,7 @@ Full docs live in the **[project wiki](https://github.com/Transitio/Transitio/wi
 - [Transitio.Mediator](https://github.com/Transitio/Transitio/wiki/Transitio.Mediator)
 - [Transitio.Assertions](Transitio.Assertions)
 - [Transitio.Logging](https://github.com/Transitio/Transitio/wiki/Transitio.Logging)
+- [Transitio.Office](https://github.com/Transitio/Transitio/wiki/Transitio.Office)
 - [FAQ](https://github.com/Transitio/Transitio/wiki/FAQ)
 - [Roadmap](https://github.com/Transitio/Transitio/wiki/Roadmap)
 - [Contributing](https://github.com/Transitio/Transitio/wiki/Contributing)
@@ -59,4 +62,4 @@ Maintained by the **Transitio**
  
 ## 📄 License
  
-This project is licensed under the [MIT License](Transitio/LICENSE.txt at main · Transitio/Transitio)
+This project is licensed under the [MIT License](https://github.com/Transitio/Transitio/blob/main/LICENSE.txt)

@@ -15,7 +15,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <PackageOutputPath>./nupkgs</PackageOutputPath>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageLogo>logo.png</PackageLogo>
+    <PackageIcon>logo.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
