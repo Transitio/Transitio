@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
  
+## [1.5.0] - 2026-12-02
+ 
+### Added
+- **`Transitio.Office`** — a new standalone package that generates PDF, Word (`.docx`), and Excel
+  (`.xlsx`) files, with **no third-party dependency of any kind** — everything is hand-written on
+  top of the .NET base class library (`System.IO.Compression`/`System.Xml.Linq` for Word/Excel's
+  Open Packaging Conventions ZIP+XML structure, and a from-scratch byte-level object/
+  cross-reference writer for PDF). This version is a fluent builder API for constructing documents
+  in code — `PdfDocumentBuilder`/`WordDocumentBuilder`/`ExcelWorkbookBuilder` — covering text,
+  paragraphs, tables, basic formatting/styling, and PNG/JPEG image embedding per format.
+  Template-based generation (filling in an existing document) is planned for a later release. PDF
+  content streams are compressed with `/FlateDecode` (via the BCL's `ZLibStream`) to reduce file
+  size, with no new dependency; PNG images embedded in a PDF get a proper `/SMask` for
+  transparency, built by a from-scratch PNG pixel decoder (no new dependency there either). See
+  `docs/office.md` for the full feature list and per-format "not in this version" limitations.
+- Documentation: `docs/office.md`, plus an `OfficeFeaturesDemo` in `samples/BasicSample`.
+ 
 ## [1.4.0] - 2026-10-20
  
 ### Added
@@ -165,7 +182,8 @@ and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
 ### Added
 - Initial release of the Transitio mapping framework: `CreateMap`, profiles, name-based member mapping, nested object mapping, and `Microsoft.Extensions.DependencyInjection` integration via `Transitio.Dependency`.
  
-[1.4.0]: https://github.com/Transitio/Transitio/compare/v1.3.0...v1.4.0
+[1.5.0]: https://github.com/Transitio/Transitio/compare/v1.4.0...v1.5.0
+[1.4.0]: Comparing v1.3.0...v1.4.0 · Transitio/Transitio
 [1.3.0]: Comparing v1.2.0...v1.3.0 · Transitio/Transitio
 [1.2.0]: Comparing v1.1.0...v1.2.0 · Transitio/Transitio
 [1.1.0]: Comparing v1.0.8...v1.1.0 · Transitio/Transitio
