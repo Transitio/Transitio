@@ -73,7 +73,7 @@ jobs:
         if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
         run: |
           dotnet nuget push ./nupkgs/Transitio.Mapper*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
  
@@ -83,7 +83,7 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Dependency*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
      
@@ -93,7 +93,7 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Validation*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
  
@@ -103,7 +103,7 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Mediator*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
  
@@ -113,7 +113,7 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Assertions*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
  
@@ -123,7 +123,7 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Logging*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
  
@@ -133,7 +133,7 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Office*.nupkg \
-            --api-key ${{ steps.nuget-login.outputs.NuGetApiKey }} \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
             
