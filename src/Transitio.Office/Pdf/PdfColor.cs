@@ -16,6 +16,7 @@ public readonly struct PdfColor
  
     public static PdfColor Black => new(0, 0, 0);
     public static PdfColor White => new(1, 1, 1);
+    public static PdfColor White => new(1, 1, 1);
  
     public static PdfColor FromRgb(byte r, byte g, byte b) => new(r / 255.0, g / 255.0, b / 255.0);
 }
