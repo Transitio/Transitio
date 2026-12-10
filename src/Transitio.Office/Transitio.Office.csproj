@@ -7,9 +7,9 @@
     <Authors>Transitio</Authors>
     <Description>Dependency-free PDF, Word, and Excel document generation for .NET, built entirely on the base class library</Description>
     <PackageTags>pdf word excel xlsx docx office document-generation dependency-free</PackageTags>
-    <RepositoryUrl>GitHub - Transitio/Transitio: Lightweight, high-performance .NET libraries for object mapping, depen…</RepositoryUrl>
+    <RepositoryUrl>https://github.com/transitio/Transitio</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageProjectUrl>GitHub - Transitio/Transitio: Lightweight, high-performance .NET libraries for object mapping, depen…</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/transitio/Transitio</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IncludeSymbols>true</IncludeSymbols>
