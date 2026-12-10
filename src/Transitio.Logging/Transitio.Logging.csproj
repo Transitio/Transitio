@@ -7,9 +7,9 @@
     <Authors>Transitio</Authors>
     <Description>Structured, correlation-aware logging context on top of Microsoft.Extensions.Logging for .NET</Description>
     <PackageTags>logging structured-logging correlation-id scopes</PackageTags>
-    <RepositoryUrl>GitHub - Transitio/Transitio: Lightweight, high-performance .NET libraries for object mapping, depen…</RepositoryUrl>
+    <RepositoryUrl>https://github.com/transitio/Transitio</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageProjectUrl>GitHub - Transitio/Transitio: Lightweight, high-performance .NET libraries for object mapping, depen…</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/transitio/Transitio</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <IncludeSymbols>true</IncludeSymbols>
