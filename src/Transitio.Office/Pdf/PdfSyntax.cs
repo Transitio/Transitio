@@ -26,7 +26,10 @@ internal static class PdfSyntax
                 default:
                     // Restrict to WinAnsi/Latin-1-range characters in this version; anything
                     // else is replaced rather than corrupting the byte stream or throwing.
-                    builder.Append(c <= 255 ? c : '?');
+                    // Control characters (newline, tab, NUL...) have no glyph and a raw newline
+                    // would be read as an end-of-line inside the string, so show them as a space
+                    // instead of letting the words around them glue together.
+                    builder.Append(c < ' ' ? ' ' : c <= 255 ? c : '?');
                     break;
             }
         }

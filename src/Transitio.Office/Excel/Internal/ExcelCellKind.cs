@@ -5,4 +5,6 @@ internal enum ExcelCellKind
     InlineString,
     Number,
     Boolean,
+    Date,
+    Formula,
 }

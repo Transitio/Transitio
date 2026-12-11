@@ -7,7 +7,7 @@ namespace Transitio.Office;
 // per distinct standard font used anywhere in the document) and the trailing xref/trailer.
 internal static class PdfFileWriter
 {
-    internal static byte[] Write(IReadOnlyList<PdfPage> pages)
+    internal static byte[] Write(IReadOnlyList<PdfPage> pages, PdfRunningText? header, PdfRunningText? footer)
     {
         var writer = new PdfObjectWriter();
         writer.WriteHeader();
@@ -23,7 +23,12 @@ internal static class PdfFileWriter
             contentIds.Add(writer.AllocateId());
         }
  
-        var allFonts = pages.SelectMany(p => p.FontsUsed).Distinct().ToList();
+        // The header/footer is drawn on every page, so its font has to be declared even if no
+        // page's own content uses it.
+        var allFonts = pages.SelectMany(p => p.FontsUsed)
+            .Concat(new[] { header, footer }.Where(running => running != null).Select(running => running!.Font))
+            .Distinct()
+            .ToList();
         var fontIds = new Dictionary<PdfStandardFont, int>();
         foreach (var font in allFonts)
             fontIds[font] = writer.AllocateId();
@@ -43,9 +48,19 @@ internal static class PdfFileWriter
                 smaskObjectIds[image] = writer.AllocateId();
         }
  
+        var annotationIds = new List<List<int>>(pages.Count);
+        foreach (var page in pages)
+        {
+            var idsForPage = new List<int>(page.Annotations.Count);
+            foreach (var _ in page.Annotations)
+                idsForPage.Add(writer.AllocateId());
+            annotationIds.Add(idsForPage);
+        }
+ 
         for (var i = 0; i < pages.Count; i++)
         {
-            var contentText = PdfContentStreamWriter.Build(pages[i].Ops, imageIndexes);
+            var ops = WithRunningText(pages[i], i + 1, pages.Count, header, footer);
+            var contentText = PdfContentStreamWriter.Build(ops, imageIndexes);
             var contentBytes = Encoding.Latin1.GetBytes(contentText);
             var compressedBytes = PdfFlateCompressor.Compress(contentBytes);
  
@@ -72,6 +87,12 @@ internal static class PdfFileWriter
             WriteImageObjects(writer, image, imageObjectIds[image], smaskObjectId);
         }
  
+        for (var i = 0; i < pages.Count; i++)
+        {
+            for (var j = 0; j < pages[i].Annotations.Count; j++)
+                WriteLinkAnnotation(writer, annotationIds[i][j], pages[i].Annotations[j]);
+        }
+ 
         // Every page must have a /Resources dict somewhere in its inheritance chain per the PDF
         // spec - emit an empty one rather than omitting the entry for a page that uses no fonts
         // or images (pure vector drawing), since neither the Page nor an ancestor provides a
@@ -83,9 +104,13 @@ internal static class PdfFileWriter
             var size = pages[i].Size;
             var mediaBox = $"[0 0 {PdfSyntax.FormatNumber(size.WidthPoints)} {PdfSyntax.FormatNumber(size.HeightPoints)}]";
  
+            var annotsClause = annotationIds[i].Count == 0
+                ? ""
+                : $" /Annots [{string.Join(" ", annotationIds[i].Select(annotationId => $"{annotationId} 0 R"))}]";
+ 
             writer.BeginObject(pageIds[i]);
             writer.WriteDictionary(
-                $"/Type /Page /Parent {pagesId} 0 R /MediaBox {mediaBox}{resourcesClause} /Contents {contentIds[i]} 0 R");
+                $"/Type /Page /Parent {pagesId} 0 R /MediaBox {mediaBox}{resourcesClause} /Contents {contentIds[i]} 0 R{annotsClause}");
             writer.EndObject();
         }
  
@@ -101,6 +126,34 @@ internal static class PdfFileWriter
         writer.WriteXrefAndTrailer(catalogId);
  
         return writer.ToArray();
+    }
+ 
+    // The page's own operations, followed by its header and footer (drawn last, on top). Only
+    // copies the list when there is a header or footer to add.
+    private static IReadOnlyList<IPdfContentOp> WithRunningText(
+        PdfPage page, int pageNumber, int pageCount, PdfRunningText? header, PdfRunningText? footer)
+    {
+        if (header == null && footer == null)
+            return page.Ops;
+ 
+        var ops = new List<IPdfContentOp>(page.Ops);
+        if (header != null)
+            ops.Add(PdfRunningTextLayout.CreateOp(header, page.Size, pageNumber, pageCount, isHeader: true));
+        if (footer != null)
+            ops.Add(PdfRunningTextLayout.CreateOp(footer, page.Size, pageNumber, pageCount, isHeader: false));
+        return ops;
+    }
+ 
+    private static void WriteLinkAnnotation(PdfObjectWriter writer, int objectId, PdfLinkAnnotation link)
+    {
+        var rect = $"[{PdfSyntax.FormatNumber(link.X)} {PdfSyntax.FormatNumber(link.Y)} " +
+                   $"{PdfSyntax.FormatNumber(link.X + link.Width)} {PdfSyntax.FormatNumber(link.Y + link.Height)}]";
+ 
+        writer.BeginObject(objectId);
+        writer.WriteDictionary(
+            $"/Type /Annot /Subtype /Link /Rect {rect} /Border [0 0 0] " +
+            $"/A << /S /URI /URI ({PdfSyntax.EscapeLiteralString(link.Url)}) >>");
+        writer.EndObject();
     }
  
     private static string BuildResourcesClause(

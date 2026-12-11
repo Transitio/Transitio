@@ -130,11 +130,70 @@ public class ExcelWorkbookBuilderTests
     public void Build_NoSheets_ThrowsInvalidOperationException()
         => Assert.Throws<InvalidOperationException>(() => new ExcelWorkbookBuilder().Build());
  
+    [Theory]
+    [InlineData("1900-01-01", "1")]        // Excel's serial 1
+    [InlineData("1900-02-28", "59")]       // last day before Excel's phantom 1900-02-29
+    [InlineData("1900-03-01", "61")]       // first day the OLE and Excel serials agree again
+    [InlineData("2026-01-01", "46023")]
+    [InlineData("2026-01-01T12:00:00", "46023.5")]
+    public void SetCell_DateTimeValue_WritesExcelSerialNumber(string date, string expectedSerial)
+    {
+        var bytes = new ExcelWorkbookBuilder()
+            .AddSheet("Sheet1", s => s.SetCell(1, 1, DateTime.Parse(date, System.Globalization.CultureInfo.InvariantCulture)))
+            .Build();
+ 
+        var cell = LoadEntry(bytes, "xl/worksheets/sheet1.xml").Descendants(Main + "c").Single();
+        Assert.Null(cell.Attribute("t")); // a date is a plain number cell - the format makes it a date
+        Assert.Equal(expectedSerial, cell.Element(Main + "v")!.Value);
+    }
+ 
     [Fact]
-    public void SetCell_DateTimeValue_ThrowsNotSupportedException()
+    public void SetCell_DateTimeValue_GetsDefaultDateNumberFormat()
+    {
+        var bytes = new ExcelWorkbookBuilder()
+            .AddSheet("Sheet1", s => s.SetCell(1, 1, new DateTime(2026, 1, 1)))
+            .Build();
+ 
+        var cell = LoadEntry(bytes, "xl/worksheets/sheet1.xml").Descendants(Main + "c").Single();
+        var styleIndex = int.Parse(cell.Attribute("s")!.Value);
+ 
+        var styles = LoadEntry(bytes, "xl/styles.xml");
+        var xf = styles.Descendants(Main + "cellXfs").Single().Elements(Main + "xf").ElementAt(styleIndex);
+        var numFmtId = xf.Attribute("numFmtId")!.Value;
+        var format = styles.Descendants(Main + "numFmt").Single(n => n.Attribute("numFmtId")!.Value == numFmtId);
+        Assert.Equal("yyyy-mm-dd", format.Attribute("formatCode")!.Value);
+    }
+ 
+    [Fact]
+    public void SetCell_DateTimeValue_ExplicitNumberFormatWinsOverDefault()
+    {
+        var bytes = new ExcelWorkbookBuilder()
+            .AddSheet("Sheet1", s => s
+                .SetCell(1, 1, new DateTime(2026, 1, 1))
+                .SetStyle(1, 1, st => st.SetNumberFormat("dd/mm/yyyy")))
+            .Build();
+ 
+        var styles = LoadEntry(bytes, "xl/styles.xml");
+        var formats = styles.Descendants(Main + "numFmt").Select(n => n.Attribute("formatCode")!.Value).ToList();
+        Assert.Equal(new[] { "dd/mm/yyyy" }, formats); // the default yyyy-mm-dd was never registered
+    }
+ 
+    [Fact]
+    public void SetCell_DateTimeBefore1900_ThrowsArgumentOutOfRangeException()
     {
         new ExcelWorkbookBuilder().AddSheet("Sheet1", s =>
-            Assert.Throws<NotSupportedException>(() => s.SetCell(1, 1, DateTime.Today)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => s.SetCell(1, 1, new DateTime(1899, 12, 31))));
+    }
+ 
+    [Fact]
+    public void AddRow_DateTimeAndDateTimeOffset_AreStoredAsDates()
+    {
+        var bytes = new ExcelWorkbookBuilder()
+            .AddSheet("Sheet1", s => s.AddRow(new DateTime(2026, 1, 1), new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.FromHours(5))))
+            .Build();
+ 
+        var values = LoadEntry(bytes, "xl/worksheets/sheet1.xml").Descendants(Main + "v").Select(v => v.Value).ToList();
+        Assert.Equal(new[] { "46023", "46024" }, values); // DateTimeOffset keeps its own wall-clock time
     }
  
     [Fact]
@@ -156,7 +215,17 @@ public class ExcelWorkbookBuilderTests
  
         Assert.Equal(3, contentTypesOverrides);
         Assert.Equal(3, workbookSheets.Count);
-        Assert.Equal(3, workbookRels.Count);
+        // Three worksheet relationships plus the styles part - each with its own rId, and every
+        // <sheet r:id> must resolve to the worksheet relationship for that sheet (not to styles).
+        Assert.Equal(4, workbookRels.Count);
+        Assert.Equal(4, workbookRels.Select(r => r.Attribute("Id")!.Value).Distinct().Count());
+        Assert.Single(workbookRels, r => r.Attribute("Target")!.Value == "styles.xml");
+ 
+        var relsById = workbookRels.ToDictionary(r => r.Attribute("Id")!.Value, r => r.Attribute("Target")!.Value);
+        var rNs = XNamespace.Get("http://schemas.openxmlformats.org/officeDocument/2006/relationships");
+        Assert.Equal(
+            new[] { "worksheets/sheet1.xml", "worksheets/sheet2.xml", "worksheets/sheet3.xml" },
+            workbookSheets.Select(s => relsById[s.Attribute(rNs + "id")!.Value]));
         Assert.Equal(new[] { "One", "Two", "Three" }, workbookSheets.Select(s => s.Attribute("name")!.Value));
  
         using var archive = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);

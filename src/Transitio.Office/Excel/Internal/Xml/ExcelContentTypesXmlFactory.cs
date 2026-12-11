@@ -24,7 +24,10 @@ internal static class ExcelContentTypesXmlFactory
                 new XAttribute("ContentType", "image/jpeg")),
             new XElement(ct + "Override",
                 new XAttribute("PartName", "/xl/workbook.xml"),
-                new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")));
+                new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")),
+            new XElement(ct + "Override",
+                new XAttribute("PartName", "/xl/styles.xml"),
+                new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml")));
  
         for (var i = 1; i <= sheetCount; i++)
         {

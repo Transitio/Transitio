@@ -44,7 +44,7 @@ public sealed class WordRunOptions
     {
         if (hexRgb == null)
             throw new ArgumentNullException(nameof(hexRgb));
-        FontColorHex = WordHexColor.Normalize(hexRgb);
+        FontColorHex = OfficeHexColor.Normalize(hexRgb);
         return this;
     }
  
@@ -57,5 +57,6 @@ public sealed class WordRunOptions
         return this;
     }
  
-    internal WordRun ToRun(string text) => new(text, Bold, Italic, Underline, FontSizeInPoints, FontColorHex, FontFamily);
+    internal WordRun ToRun(string text, WordRunKind kind = WordRunKind.Text, string? hyperlinkUrl = null)
+        => new(text, Bold, Italic, Underline, FontSizeInPoints, FontColorHex, FontFamily, kind, hyperlinkUrl);
 }

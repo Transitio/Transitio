@@ -6,35 +6,67 @@ namespace Transitio.Office;
 // Pure functions mapping the internal block model onto WordprocessingML elements.
 internal static class WordMlElementFactory
 {
-    internal static XElement BuildParagraph(WordParagraphBlock block)
+    // `relationships` is only needed when a paragraph contains a hyperlink (its target must be
+    // registered so document.xml.rels can carry it). Header/footer paragraphs and table cells are
+    // built without one - hyperlinks aren't supported there, and the builders reject them early.
+    internal static XElement BuildParagraph(WordParagraphBlock block, WordRelationshipSet? relationships)
     {
         var w = WordXmlNamespaces.W;
         var paragraph = new XElement(w + "p");
  
-        var paragraphProperties = BuildParagraphProperties(block.Alignment, block.SpacingBeforeInPoints, block.SpacingAfterInPoints);
+        var paragraphProperties = BuildParagraphProperties(block.Alignment, block.SpacingBeforeInPoints, block.SpacingAfterInPoints, block.List);
         if (paragraphProperties != null)
             paragraph.Add(paragraphProperties);
  
         foreach (var run in block.Runs)
-            paragraph.Add(BuildRun(run));
+            paragraph.Add(BuildRun(run, relationships));
  
         return paragraph;
     }
  
-    internal static XElement BuildRun(WordRun run)
+    // Returns a w:r for ordinary runs and page breaks, but a w:fldSimple (page-number fields) or
+    // w:hyperlink wrapper (links) around one - all valid direct children of w:p.
+    internal static XElement BuildRun(WordRun run, WordRelationshipSet? relationships)
     {
         var w = WordXmlNamespaces.W;
+ 
+        if (run.Kind == WordRunKind.PageBreak)
+            return new XElement(w + "r", new XElement(w + "br", new XAttribute(w + "type", "page")));
+ 
         var runElement = new XElement(w + "r");
  
         var runProperties = BuildRunProperties(run);
         if (runProperties != null)
             runElement.Add(runProperties);
  
-        runElement.Add(new XElement(w + "t",
-            new XAttribute(XNamespace.Xml + "space", "preserve"),
-            run.Text));
+        // Word shows a raw newline inside w:t as a plain space, so each one (\n, \r\n, or a lone \r)
+        // becomes an explicit <w:br/> between pieces of text.
+        var pieces = run.Text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        for (var i = 0; i < pieces.Length; i++)
+        {
+            if (i > 0)
+                runElement.Add(new XElement(w + "br"));
+            runElement.Add(new XElement(w + "t",
+                new XAttribute(XNamespace.Xml + "space", "preserve"),
+                pieces[i]));
+        }
  
-        return runElement;
+        switch (run.Kind)
+        {
+            case WordRunKind.PageNumber:
+                return new XElement(w + "fldSimple", new XAttribute(w + "instr", " PAGE "), runElement);
+            case WordRunKind.PageCount:
+                return new XElement(w + "fldSimple", new XAttribute(w + "instr", " NUMPAGES "), runElement);
+            case WordRunKind.Hyperlink:
+                if (relationships == null)
+                    throw new InvalidOperationException("A hyperlink run needs a relationship set to register its target.");
+                return new XElement(w + "hyperlink",
+                    new XAttribute(WordXmlNamespaces.R + "id", relationships.AddHyperlink(run.HyperlinkUrl!)),
+                    new XAttribute(w + "history", "1"),
+                    runElement);
+            default:
+                return runElement;
+        }
     }
  
     private static XElement? BuildRunProperties(WordRun run)
@@ -64,13 +96,21 @@ internal static class WordMlElementFactory
         return properties.Count == 0 ? null : new XElement(w + "rPr", properties);
     }
  
-    private static XElement? BuildParagraphProperties(WordParagraphAlignment alignment, int? spacingBeforeInPoints, int? spacingAfterInPoints)
+    private static XElement? BuildParagraphProperties(
+        WordParagraphAlignment alignment, int? spacingBeforeInPoints, int? spacingAfterInPoints, WordListMembership? list)
     {
         var w = WordXmlNamespaces.W;
         var properties = new List<XElement>();
  
-        // CT_PPr requires its children in schema order: ..., spacing, ..., jc, ... - spacing
-        // comes BEFORE jc, not after.
+        // CT_PPr requires its children in schema order: ..., numPr, ..., spacing, ..., jc, ... -
+        // numPr comes before spacing, which comes before jc.
+        if (list != null)
+        {
+            properties.Add(new XElement(w + "numPr",
+                new XElement(w + "ilvl", new XAttribute(w + "val", "0")),
+                new XElement(w + "numId", new XAttribute(w + "val", list.ListId.ToString(CultureInfo.InvariantCulture)))));
+        }
+ 
         if (spacingBeforeInPoints != null || spacingAfterInPoints != null)
         {
             var spacing = new XElement(w + "spacing");
@@ -136,7 +176,7 @@ internal static class WordMlElementFactory
                         new XElement(w + "tcW",
                             new XAttribute(w + "w", PointsToTwips(columnWidths[i]).ToString(CultureInfo.InvariantCulture)),
                             new XAttribute(w + "type", "dxa"))));
-                cellElement.Add(BuildParagraph(row.Cells[i]));
+                cellElement.Add(BuildParagraph(row.Cells[i], relationships: null));
                 rowElement.Add(cellElement);
             }
             table.Add(rowElement);
@@ -147,7 +187,7 @@ internal static class WordMlElementFactory
  
     private const long EmuPerPoint = 12700;
  
-    internal static XElement BuildImageParagraph(WordImageBlock block, int relationshipId, int pictureId)
+    internal static XElement BuildImageParagraph(WordImageBlock block, string relationshipId, int pictureId)
     {
         var w = WordXmlNamespaces.W;
         var wp = WordXmlNamespaces.Wp;
@@ -171,7 +211,7 @@ internal static class WordMlElementFactory
                                 new XElement(pic + "cNvPr", new XAttribute("id", pictureId), new XAttribute("name", name)),
                                 new XElement(pic + "cNvPicPr")),
                             new XElement(pic + "blipFill",
-                                new XElement(a + "blip", new XAttribute(r + "embed", $"rId{relationshipId}")),
+                                new XElement(a + "blip", new XAttribute(r + "embed", relationshipId)),
                                 new XElement(a + "stretch", new XElement(a + "fillRect"))),
                             new XElement(pic + "spPr",
                                 new XElement(a + "xfrm",
@@ -182,7 +222,8 @@ internal static class WordMlElementFactory
         return new XElement(w + "p", new XElement(w + "r", drawing));
     }
  
-    internal static XElement BuildSectPr(WordPageSize pageSize)
+    // CT_SectPr requires header/footer references BEFORE pgSz and pgMar.
+    internal static XElement BuildSectPr(WordPageSize pageSize, string? headerRelationshipId, string? footerRelationshipId)
     {
         var w = WordXmlNamespaces.W;
         var (widthTwips, heightTwips) = pageSize switch
@@ -191,7 +232,22 @@ internal static class WordMlElementFactory
             _ => (12240, 15840), // Letter
         };
  
-        return new XElement(w + "sectPr",
+        var sectPr = new XElement(w + "sectPr");
+ 
+        if (headerRelationshipId != null)
+        {
+            sectPr.Add(new XElement(w + "headerReference",
+                new XAttribute(w + "type", "default"),
+                new XAttribute(WordXmlNamespaces.R + "id", headerRelationshipId)));
+        }
+        if (footerRelationshipId != null)
+        {
+            sectPr.Add(new XElement(w + "footerReference",
+                new XAttribute(w + "type", "default"),
+                new XAttribute(WordXmlNamespaces.R + "id", footerRelationshipId)));
+        }
+ 
+        sectPr.Add(
             new XElement(w + "pgSz",
                 new XAttribute(w + "w", widthTwips.ToString(CultureInfo.InvariantCulture)),
                 new XAttribute(w + "h", heightTwips.ToString(CultureInfo.InvariantCulture))),
@@ -203,6 +259,8 @@ internal static class WordMlElementFactory
                 new XAttribute(w + "header", "720"),
                 new XAttribute(w + "footer", "720"),
                 new XAttribute(w + "gutter", "0")));
+ 
+        return sectPr;
     }
  
     private static int PointsToTwips(int points) => points * 20;

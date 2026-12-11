@@ -13,9 +13,15 @@ public sealed class PdfTableOptions
  
     public required IReadOnlyList<IReadOnlyList<string>> Rows { get; set; }
  
-    /// <summary>Fixed height applied to every row, in points. This version does not measure
-    /// cell content to auto-size row height.</summary>
+    /// <summary>Height applied to every row, in points. With <see cref="AutoRowHeight"/> off (the
+    /// default) this is the exact height; with it on, it is the minimum.</summary>
     public double RowHeight { get; set; } = 20;
+ 
+    /// <summary>When <see langword="true"/>, each cell's text is wrapped to its column width and
+    /// every row grows to fit its tallest cell (never below <see cref="RowHeight"/>). Text is then
+    /// aligned to the top of its cell. Off by default, which keeps the original fixed-height,
+    /// single-line layout.</summary>
+    public bool AutoRowHeight { get; set; }
  
     public PdfTextStyle CellTextStyle { get; set; } = new();
  

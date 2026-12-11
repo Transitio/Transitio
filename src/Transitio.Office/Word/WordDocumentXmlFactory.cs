@@ -4,8 +4,10 @@ namespace Transitio.Office;
  
 internal static class WordDocumentXmlFactory
 {
+    // Generating the body is what requests relationship ids (for images and hyperlinks), so the
+    // relationship set must be written out only after this returns.
     internal static XDocument Create(IReadOnlyList<IWordBlock> blocks, WordPageSize pageSize,
-        IReadOnlyDictionary<byte[], int> imageRelationshipIds)
+        WordRelationshipSet relationships, string? headerRelationshipId, string? footerRelationshipId)
     {
         var w = WordXmlNamespaces.W;
         var body = new XElement(w + "body");
@@ -15,15 +17,15 @@ internal static class WordDocumentXmlFactory
         {
             body.Add(block switch
             {
-                WordParagraphBlock paragraph => WordMlElementFactory.BuildParagraph(paragraph),
+                WordParagraphBlock paragraph => WordMlElementFactory.BuildParagraph(paragraph, relationships),
                 WordTableBlock table => WordMlElementFactory.BuildTable(table),
                 WordImageBlock image => WordMlElementFactory.BuildImageParagraph(
-                    image, imageRelationshipIds[image.Bytes], ++imageOccurrence),
+                    image, relationships.AddImage(image), ++imageOccurrence),
                 _ => throw new InvalidOperationException($"Unhandled block type '{block.GetType()}'."),
             });
         }
  
-        body.Add(WordMlElementFactory.BuildSectPr(pageSize));
+        body.Add(WordMlElementFactory.BuildSectPr(pageSize, headerRelationshipId, footerRelationshipId));
  
         var document = new XElement(w + "document",
             new XAttribute(XNamespace.Xmlns + "w", w.NamespaceName),
