@@ -25,6 +25,26 @@ public class TextLayoutTests
             Assert.True(StandardFonts.MeasureWidth(line, PdfStandardFont.Helvetica, 12) <= 60 || line.Split(' ').Length == 1);
     }
  
+    [Theory]
+    [InlineData("one\ntwo")]
+    [InlineData("one\r\ntwo")]   // Windows line endings are one break, not two
+    [InlineData("one\rtwo")]
+    public void Wrap_NewlineIsAHardLineBreak(string text)
+        => Assert.Equal(new[] { "one", "two" }, TextLayout.Wrap(text, PdfStandardFont.Helvetica, 12, 1000));
+ 
+    [Fact]
+    public void Wrap_BlankLineBetweenParagraphs_IsKeptAsAnEmptyLine()
+        => Assert.Equal(new[] { "a", "", "b" }, TextLayout.Wrap("a\n\nb", PdfStandardFont.Helvetica, 12, 1000));
+ 
+    [Fact]
+    public void Wrap_EachLineBetweenNewlinesIsWrappedOnItsOwn()
+    {
+        var lines = TextLayout.Wrap("one two three four five six\nshort", PdfStandardFont.Helvetica, 12, 60);
+ 
+        Assert.True(lines.Count > 2);
+        Assert.Equal("short", lines[^1]); // the text after the break starts a fresh line, not appended to the wrapped one
+    }
+ 
     [Fact]
     public void Wrap_LongWordWiderThanMaxWidth_KeptOnOwnLineUnbroken()
     {

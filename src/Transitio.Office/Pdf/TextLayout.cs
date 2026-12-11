@@ -9,8 +9,26 @@ internal static class TextLayout
         if (string.IsNullOrEmpty(text))
             return lines;
  
-        var words = text.Split(' ');
+        // A newline (\n, \r\n, or a lone \r) is a hard line break. A raw newline character left
+        // inside a PDF string draws nothing, so the lines on either side would simply run together.
+        // Each line is wrapped on its own; an empty one is kept as a blank line.
+        foreach (var paragraph in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            WrapParagraph(paragraph, font, fontSize, maxWidth, lines);
+ 
+        return lines;
+    }
+ 
+    private static void WrapParagraph(string paragraph, PdfStandardFont font, double fontSize, double maxWidth, List<string> lines)
+    {
+        if (paragraph.Length == 0)
+        {
+            lines.Add(string.Empty);
+            return;
+        }
+ 
+        var words = paragraph.Split(' ');
         var currentLine = string.Empty;
+        var linesBefore = lines.Count;
  
         foreach (var word in words)
         {
@@ -31,7 +49,7 @@ internal static class TextLayout
  
         if (currentLine.Length > 0)
             lines.Add(currentLine);
- 
-        return lines;
+        else if (lines.Count == linesBefore)
+            lines.Add(string.Empty); // a line of nothing but spaces is still a (blank) line
     }
 }

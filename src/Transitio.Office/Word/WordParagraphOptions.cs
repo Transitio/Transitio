@@ -47,7 +47,7 @@ public sealed class WordParagraphOptions
     {
         if (hexRgb == null)
             throw new ArgumentNullException(nameof(hexRgb));
-        FontColorHex = WordHexColor.Normalize(hexRgb);
+        FontColorHex = OfficeHexColor.Normalize(hexRgb);
         return this;
     }
  

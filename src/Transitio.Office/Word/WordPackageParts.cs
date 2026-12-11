@@ -4,7 +4,7 @@ namespace Transitio.Office;
  
 internal static class WordPackageParts
 {
-    internal static XDocument CreateContentTypes()
+    internal static XDocument CreateContentTypes(bool hasNumbering, bool hasHeader, bool hasFooter)
     {
         var ct = WordXmlNamespaces.ContentTypes;
  
@@ -31,8 +31,20 @@ internal static class WordPackageParts
                 new XAttribute("PartName", "/docProps/app.xml"),
                 new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.extended-properties+xml")));
  
+        if (hasNumbering)
+            types.Add(PartOverride(ct, "/word/numbering.xml", "numbering"));
+        if (hasHeader)
+            types.Add(PartOverride(ct, "/word/header1.xml", "header"));
+        if (hasFooter)
+            types.Add(PartOverride(ct, "/word/footer1.xml", "footer"));
+ 
         return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), types);
     }
+ 
+    private static XElement PartOverride(XNamespace ct, string partName, string partKind)
+        => new(ct + "Override",
+            new XAttribute("PartName", partName),
+            new XAttribute("ContentType", $"application/vnd.openxmlformats-officedocument.wordprocessingml.{partKind}+xml"));
  
     internal static XDocument CreateRootRelationships()
     {
@@ -55,18 +67,23 @@ internal static class WordPackageParts
         return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), relationships);
     }
  
-    internal static XDocument CreateDocumentRelationships(IReadOnlyList<WordImageBlock> distinctImages)
+    internal static XDocument CreateDocumentRelationships(WordRelationshipSet relationshipSet)
     {
         var rel = WordXmlNamespaces.PackageRelationships;
         var relationships = new XElement(rel + "Relationships");
  
-        for (var i = 0; i < distinctImages.Count; i++)
+        foreach (var relationship in relationshipSet.Relationships)
         {
-            var extension = distinctImages[i].Format == OfficeImageFormat.Png ? "png" : "jpeg";
-            relationships.Add(new XElement(rel + "Relationship",
-                new XAttribute("Id", $"rId{i + 1}"),
-                new XAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"),
-                new XAttribute("Target", $"media/image{i + 1}.{extension}")));
+            var element = new XElement(rel + "Relationship",
+                new XAttribute("Id", relationship.Id),
+                new XAttribute("Type", relationship.Type),
+                new XAttribute("Target", relationship.Target));
+ 
+            // A hyperlink target is a URL, not a part inside the package.
+            if (relationship.IsExternal)
+                element.Add(new XAttribute("TargetMode", "External"));
+ 
+            relationships.Add(element);
         }
  
         return new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), relationships);

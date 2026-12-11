@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
  
+## [1.6.0] - 2026-12-11
+ 
+### Added
+- **`Transitio.Office` — Excel**: cell formatting via `SetStyle` (bold/italic, font size and color, fill,
+  borders, number formats, alignment, wrap; works on single cells, `"A1:C1"` ranges, and empty cells),
+  `SetColumnWidth`/`SetRowHeight`, `MergeCells`, `FreezePanes`, `SetFormula`, and real **dates**
+  (`DateTime`/`DateTimeOffset` in `SetCell`/`AddRow`, shown as `yyyy-mm-dd` unless a format is set).
+- **`Transitio.Office` — Word**: headers and footers (`SetHeader`/`SetFooter`, with `AddPageNumber()` and
+  `AddPageCount()` fields), bulleted and numbered lists (`AddBulletedList`/`AddNumberedList`; each numbered
+  list restarts at 1), hyperlinks (`AddHyperlink`), and `AddPageBreak`.
+- **`Transitio.Office` — PDF**: automatic pagination (`AddFlow` with `PdfFlowBuilder`: paragraphs, tables
+  with repeated header rows, images, spacing and page breaks flow across pages), header/footer text with
+  `{page}`/`{pages}` placeholders (`SetHeader`/`SetFooter`), clickable links (`AddLink`/`AddLinkArea`), and
+  opt-in auto-sized table rows (`PdfTableOptions.AutoRowHeight`).
+- Link targets are restricted to `http`, `https` and `mailto` in both Word and PDF.
+- Documentation: `docs/office.md` covers every new feature, and `OfficeFeaturesDemo` in `samples/BasicSample`
+  exercises them (including a new automatically paginated `handbook.pdf`).
+ 
+### Changed
+- Excel `DateTime`/`DateTimeOffset` cell values no longer throw `NotSupportedException`; they are stored as
+  dates. Dates before 1900-01-01, which Excel cannot represent, throw `ArgumentOutOfRangeException`.
+- Excel workbooks now always include an `xl/styles.xml` part and a `bookViews` element (what Excel itself
+  writes), and formulas make the workbook recalculate when opened.
+ 
+### Fixed
+- Excel: a workbook with more than Excel's 64,000 distinct cell formats now throws `InvalidOperationException` instead of
+  producing a file Excel offers to "repair", and style lookup is no longer quadratic in the number of distinct styles.
+- Excel A1-style references with an absurdly long column (e.g. `"QPUBDFTR1"`) silently wrapped around into a
+  valid-looking column and addressed the wrong cell; they now throw `FormatException`.
+- Text containing a newline was silently mangled: Word showed it as a space and PDF drew the two lines run
+  together. In Word a newline is now a line break; in PDF paragraphs and table cells it is a hard line break
+  (a blank line keeps its space), and any other control character in PDF text is shown as a space.
+- Text containing characters XML cannot represent (control characters such as a vertical tab, or a broken
+  surrogate pair) made `Build()` throw a cryptic `ArgumentException` for Word and Excel. They are now replaced
+  (control characters with a space, the rest with U+FFFD).
+- Excel's own limits are now enforced instead of producing a file Excel offers to "repair": cell text up to
+  32,767 characters, formulas up to 8,192, number-format strings up to 255, and font sizes from 1 to 409 points.
+ 
 ## [1.5.0] - 2026-12-02
  
 ### Added
@@ -182,7 +220,8 @@ and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
 ### Added
 - Initial release of the Transitio mapping framework: `CreateMap`, profiles, name-based member mapping, nested object mapping, and `Microsoft.Extensions.DependencyInjection` integration via `Transitio.Dependency`.
  
-[1.5.0]: https://github.com/Transitio/Transitio/compare/v1.4.0...v1.5.0
+[1.6.0]: https://github.com/Transitio/Transitio/compare/v1.5.0...v1.6.0
+[1.5.0]: Comparing v1.4.0...v1.5.0 · Transitio/Transitio
 [1.4.0]: Comparing v1.3.0...v1.4.0 · Transitio/Transitio
 [1.3.0]: Comparing v1.2.0...v1.3.0 · Transitio/Transitio
 [1.2.0]: Comparing v1.1.0...v1.2.0 · Transitio/Transitio

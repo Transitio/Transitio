@@ -12,6 +12,10 @@ internal static class OpcZipWriter
 {
     internal static void WriteXmlEntry(ZipArchive archive, string entryName, XDocument document)
     {
+        // Every XML part - content, relationships, styles, document properties - goes through here,
+        // so this is the one place to make sure no character XML can't hold reaches XmlWriter.
+        OfficeXmlText.Sanitize(document);
+ 
         var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
         using var entryStream = entry.Open();
         using var writer = XmlWriter.Create(entryStream, new XmlWriterSettings

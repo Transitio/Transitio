@@ -10,6 +10,9 @@ public sealed class WordDocumentBuilder
     private WordPageSize _pageSize = WordPageSize.Letter;
     private string? _title;
     private string? _author;
+    private WordParagraphBlock? _header;
+    private WordParagraphBlock? _footer;
+    private int _nextListId = 1;
  
     /// <summary>Sets the document title stored in docProps/core.xml.</summary>
     public WordDocumentBuilder SetTitle(string title)
@@ -33,6 +36,71 @@ public sealed class WordDocumentBuilder
     public WordDocumentBuilder SetPageSize(WordPageSize pageSize)
     {
         _pageSize = pageSize;
+        return this;
+    }
+ 
+    /// <summary>
+    /// Sets a header shown at the top of every page: one paragraph of uniformly formatted text.
+    /// Use the <see cref="SetHeader(Action{WordParagraphBuilder})"/> overload for mixed formatting
+    /// or page numbers.
+    /// </summary>
+    public WordDocumentBuilder SetHeader(string text, Action<WordParagraphOptions>? configure = null)
+    {
+        if (text == null)
+            throw new ArgumentNullException(nameof(text));
+        _header = CreateParagraph(text, configure);
+        return this;
+    }
+ 
+    /// <summary>
+    /// Sets a header shown at the top of every page, built from independently formatted runs.
+    /// Hyperlinks aren't supported inside headers.
+    /// </summary>
+    public WordDocumentBuilder SetHeader(Action<WordParagraphBuilder> configure)
+    {
+        _header = CreateHeaderOrFooter(configure, nameof(configure), "header");
+        return this;
+    }
+ 
+    /// <summary>
+    /// Sets a footer shown at the bottom of every page: one paragraph of uniformly formatted text.
+    /// Use the <see cref="SetFooter(Action{WordParagraphBuilder})"/> overload for page numbers.
+    /// </summary>
+    public WordDocumentBuilder SetFooter(string text, Action<WordParagraphOptions>? configure = null)
+    {
+        if (text == null)
+            throw new ArgumentNullException(nameof(text));
+        _footer = CreateParagraph(text, configure);
+        return this;
+    }
+ 
+    /// <summary>
+    /// Sets a footer shown at the bottom of every page, built from independently formatted runs
+    /// - for example <c>f.AddRun("Page ").AddPageNumber().AddRun(" of ").AddPageCount()</c>.
+    /// Hyperlinks aren't supported inside footers.
+    /// </summary>
+    public WordDocumentBuilder SetFooter(Action<WordParagraphBuilder> configure)
+    {
+        _footer = CreateHeaderOrFooter(configure, nameof(configure), "footer");
+        return this;
+    }
+ 
+    /// <summary>
+    /// Adds a bulleted list, one paragraph per item. At least one item is required.
+    /// </summary>
+    public WordDocumentBuilder AddBulletedList(params string[] items) => AddList(items, WordListKind.Bulleted);
+ 
+    /// <summary>
+    /// Adds a numbered list (1., 2., 3., ...), one paragraph per item. Every numbered list
+    /// starts again at 1. At least one item is required.
+    /// </summary>
+    public WordDocumentBuilder AddNumberedList(params string[] items) => AddList(items, WordListKind.Numbered);
+ 
+    /// <summary>Starts a new page: whatever is added next appears at the top of the next page.</summary>
+    public WordDocumentBuilder AddPageBreak()
+    {
+        var pageBreak = new WordRun(string.Empty, false, false, false, null, null, null, WordRunKind.PageBreak);
+        _blocks.Add(new WordParagraphBlock(new[] { pageBreak }, WordParagraphAlignment.Left, null, null));
         return this;
     }
  
@@ -110,7 +178,49 @@ public sealed class WordDocumentBuilder
     }
  
     /// <summary>Builds the document and returns it as an in-memory .docx byte array.</summary>
-    public byte[] Build() => WordPackageWriter.Write(_blocks, _pageSize, _title, _author);
+    public byte[] Build() => WordPackageWriter.Write(_blocks, _pageSize, _title, _author, _header, _footer);
+ 
+    private static WordParagraphBlock CreateParagraph(string text, Action<WordParagraphOptions>? configure)
+    {
+        var options = new WordParagraphOptions();
+        configure?.Invoke(options);
+        return options.ToParagraphBlock(text);
+    }
+ 
+    private static WordParagraphBlock CreateHeaderOrFooter(Action<WordParagraphBuilder> configure, string parameterName, string kind)
+    {
+        if (configure == null)
+            throw new ArgumentNullException(parameterName);
+ 
+        var builder = new WordParagraphBuilder();
+        configure(builder);
+        var paragraph = builder.Build();
+ 
+        // A link's target lives in the *document's* relationships; a header/footer is its own part
+        // with its own (here unwritten) relationships, so a link there would point at nothing.
+        if (paragraph.Runs.Any(run => run.Kind == WordRunKind.Hyperlink))
+            throw new NotSupportedException($"Hyperlinks are not supported inside a {kind} in this version.");
+ 
+        return paragraph;
+    }
+ 
+    private WordDocumentBuilder AddList(string[] items, WordListKind kind)
+    {
+        if (items == null)
+            throw new ArgumentNullException(nameof(items));
+        if (items.Length == 0)
+            throw new ArgumentException("A list needs at least one item.", nameof(items));
+        if (items.Any(item => item == null))
+            throw new ArgumentException("List items must not be null.", nameof(items));
+ 
+        var membership = new WordListMembership(_nextListId++, kind);
+        foreach (var item in items)
+        {
+            var run = new WordRun(item, false, false, false, null, null, null);
+            _blocks.Add(new WordParagraphBlock(new[] { run }, WordParagraphAlignment.Left, null, null, membership));
+        }
+        return this;
+    }
  
     /// <summary>Builds the document and writes it to <paramref name="path"/>, overwriting if it exists.</summary>
     public void Save(string path) => File.WriteAllBytes(path, Build());

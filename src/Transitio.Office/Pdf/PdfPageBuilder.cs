@@ -53,7 +53,10 @@ public sealed class PdfPageBuilder
         }
  
         for (var i = 0; i < lines.Count; i++)
-            _page.Ops.Add(new PdfTextOp(lines[i], x, positions[i], style.Font, style.FontSize, style.Color));
+        {
+            if (lines[i].Length > 0) // a blank line (doubled newline) takes up space but draws nothing
+                _page.Ops.Add(new PdfTextOp(lines[i], x, positions[i], style.Font, style.FontSize, style.Color));
+        }
  
         return currentY;
     }
@@ -75,6 +78,9 @@ public sealed class PdfPageBuilder
             if (row.Count != options.ColumnWidths.Count)
                 throw new ArgumentException("Every row must have the same number of cells as there are column widths.", nameof(options));
         }
+ 
+        if (options.AutoRowHeight)
+            return AddAutoHeightTable(options);
  
         var totalHeight = options.RowHeight * options.Rows.Count;
         var bottom = options.Y - totalHeight;
@@ -113,6 +119,61 @@ public sealed class PdfPageBuilder
         }
  
         return bottom;
+    }
+ 
+    private double AddAutoHeightTable(PdfTableOptions options)
+    {
+        var rows = PdfTableLayout.Measure(options.ColumnWidths, options.Rows, options.CellTextStyle, options.CellPadding, options.RowHeight);
+ 
+        if (options.Y - rows.Sum(row => row.Height) < 0)
+            throw new InvalidOperationException("The table would overflow below the bottom of the page.");
+ 
+        return PdfTableLayout.Draw(_page, options.X, options.Y, options.ColumnWidths, rows,
+            options.CellTextStyle, options.BorderStyle, options.CellPadding);
+    }
+ 
+    /// <summary>
+    /// Places a clickable link: <paramref name="text"/> drawn at <paramref name="x"/>,
+    /// <paramref name="y"/> (its baseline), underlined, with the whole text clickable. Unless
+    /// <paramref name="style"/> is given the text is link-blue. Only http, https, and mailto URLs
+    /// are accepted.
+    /// </summary>
+    public PdfPageBuilder AddLink(string text, double x, double y, string url, PdfTextStyle? style = null)
+    {
+        if (text == null)
+            throw new ArgumentNullException(nameof(text));
+        if (text.Length == 0)
+            throw new ArgumentException("Link text must not be empty.", nameof(text));
+        var target = OfficeLinkTarget.Normalize(url, nameof(url));
+ 
+        style ??= new PdfTextStyle { Color = PdfColor.FromRgb(5, 99, 193) };
+        var width = StandardFonts.MeasureWidth(text, style.Font, style.FontSize);
+ 
+        _page.Ops.Add(new PdfTextOp(text, x, y, style.Font, style.FontSize, style.Color));
+ 
+        var underlineY = y - style.FontSize * 0.12;
+        _page.Ops.Add(new PdfLineOp(x, underlineY, x + width, underlineY,
+            new PdfShapeStyle { StrokeColor = style.Color, LineWidth = 0.5 }));
+ 
+        // The clickable box spans roughly the glyphs' descent to their cap height.
+        _page.Annotations.Add(new PdfLinkAnnotation(x, y - style.FontSize * 0.2, width, style.FontSize, target));
+        return this;
+    }
+ 
+    /// <summary>
+    /// Makes a rectangular area clickable without drawing anything - for example over an image
+    /// or a table cell. (<paramref name="x"/>, <paramref name="y"/>) is its bottom-left corner.
+    /// </summary>
+    public PdfPageBuilder AddLinkArea(double x, double y, double width, double height, string url)
+    {
+        var target = OfficeLinkTarget.Normalize(url, nameof(url));
+        if (!(width > 0) || double.IsInfinity(width))
+            throw new ArgumentOutOfRangeException(nameof(width), width, "A link area needs a positive, finite width.");
+        if (!(height > 0) || double.IsInfinity(height))
+            throw new ArgumentOutOfRangeException(nameof(height), height, "A link area needs a positive, finite height.");
+ 
+        _page.Annotations.Add(new PdfLinkAnnotation(x, y, width, height, target));
+        return this;
     }
  
     /// <summary>Draws a stroked and/or filled rectangle.</summary>
