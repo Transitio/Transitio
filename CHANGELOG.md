@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
-and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
  
 ## [2.0.0] - 2026-12-22
  
@@ -253,18 +253,18 @@ and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
 - Initial release of the Transitio mapping framework: `CreateMap`, profiles, name-based member mapping, nested object mapping, and `Microsoft.Extensions.DependencyInjection` integration via `Transitio.Dependency`.
  
 [2.0.0]: https://github.com/Transitio/Transitio/compare/v1.6.0...v2.0.0
-[1.6.0]: Comparing v1.5.0...v1.6.0 · Transitio/Transitio
-[1.5.0]: Comparing v1.4.0...v1.5.0 · Transitio/Transitio
-[1.4.0]: Comparing v1.3.0...v1.4.0 · Transitio/Transitio
-[1.3.0]: Comparing v1.2.0...v1.3.0 · Transitio/Transitio
-[1.2.0]: Comparing v1.1.0...v1.2.0 · Transitio/Transitio
-[1.1.0]: Comparing v1.0.8...v1.1.0 · Transitio/Transitio
-[1.0.8]: Comparing v1.0.7...v1.0.8 · Transitio/Transitio
-[1.0.7]: Comparing v1.0.6...v1.0.7 · Transitio/Transitio
-[1.0.6]: Comparing v1.0.5...v1.0.6 · Transitio/Transitio
-[1.0.5]: Comparing v1.0.4...v1.0.5 · Transitio/Transitio
-[1.0.4]: Comparing v1.0.3...v1.0.4 · Transitio/Transitio
+[1.6.0]: https://github.com/Transitio/Transitio/compare/v1.5.0...v1.6.0
+[1.5.0]: https://github.com/Transitio/Transitio/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/Transitio/Transitio/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/Transitio/Transitio/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/Transitio/Transitio/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/Transitio/Transitio/compare/v1.0.8...v1.1.0
+[1.0.8]: https://github.com/Transitio/Transitio/compare/v1.0.7...v1.0.8
+[1.0.7]: https://github.com/Transitio/Transitio/compare/v1.0.6...v1.0.7
+[1.0.6]: https://github.com/Transitio/Transitio/compare/v1.0.5...v1.0.6
+[1.0.5]: https://github.com/Transitio/Transitio/compare/v1.0.4...v1.0.5
+[1.0.4]: https://github.com/Transitio/Transitio/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/Transitio/Transitio/compare/v1.0.2...v1.0.3
-[1.0.2]: Comparing v1.0.1...v1.0.2 · Transitio/Transitio
-[1.0.1]: Comparing v1.0.0...v1.0.1 · Transitio/Transitio
-[1.0.0]: Release Transitio v1.0.0 · Transitio/Transitio
+[1.0.2]: https://github.com/Transitio/Transitio/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/Transitio/Transitio/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/Transitio/Transitio/releases/tag/v1.0.0
