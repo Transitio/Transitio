@@ -9,7 +9,7 @@ jobs:
       contents: read
       pull-requests: write # required - Relgate posts its report as a PR comment
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: MigrateIQ/relgate@main
         with:
           dotnet-version:  '11.0.x'

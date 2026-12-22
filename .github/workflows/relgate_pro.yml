@@ -9,7 +9,7 @@ jobs:
       contents: write
       pull-requests: write # required - Relgate posts its report as a PR comment
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: MigrateIQ/relgate/pro@v1
         with:
           license-key:  ${{secrets.RELGATE_LICENSE_KEY}}
