@@ -5,6 +5,38 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
  
+## [2.0.0] - 2026-12-22
+ 
+### Breaking
+- **`net8.0` is no longer targeted.** All packages now target `net10.0` and `net11.0`; .NET 8 left Microsoft's support on
+  10 November 2026. Applications that must stay on .NET 8 should keep using the 1.6.x packages.
+- Minimum dependency versions rose with the move: `Transitio.Dependency`, `Transitio.Validation`,
+  `Transitio.Mediator` and `Transitio.Logging` now require `Microsoft.Extensions.*` 10.0.16 on `net10.0` (previously
+  8.0.0). On `net11.0`, `Transitio.Dependency` requires `Microsoft.Extensions.DependencyInjection` 11.0.1; the other
+  three need only the `DependencyInjection.Abstractions` / `Logging.Abstractions` assemblies, which ship inside the
+  .NET 11 runtime, so they declare no `Microsoft.Extensions.*` package dependency there. Public APIs are unchanged,
+  so no code changes are needed on .NET 10 or 11.
+ 
+### Added
+- All packages now target **.NET 11** (`net11.0`).
+- Build and test now run on every pull request and push to `main` (Linux and Windows). A package with a known
+  high or critical vulnerability fails that build.
+ 
+### Changed
+- Test tooling upgraded: `xunit` 2.9.3, `xunit.runner.visualstudio` 4.0.2, `Microsoft.NET.Test.Sdk` 18.13.0,
+  `coverlet.collector` 10.1.1.
+- The sample project uses `Microsoft.Extensions.*` 10.0.16 / 11.0.1, which also resolves the `System.Text.Json`
+  advisory GHSA-jhxf-6qff-p2jg.
+- Dependabot now groups test-tooling updates and also watches GitHub Actions.
+- Debug symbols are now published as `.snupkg` packages with SourceLink, so you can step into Transitio source from
+  your debugger. Previously the legacy symbols package was rejected by nuget.org as a duplicate and no symbols were
+  published.
+ 
+### Fixed
+- Package metadata: `Transitio.Office` and `Transitio.Logging` now use the same repository URL casing as the other
+  packages.
+- Broken comparison links and the Semantic Versioning link in this changelog.
+ 
 ## [1.6.0] - 2026-12-11
  
 ### Added
@@ -220,17 +252,19 @@ and this project adheres to [Semantic Versioning](Semantic Versioning 2.0.0).
 ### Added
 - Initial release of the Transitio mapping framework: `CreateMap`, profiles, name-based member mapping, nested object mapping, and `Microsoft.Extensions.DependencyInjection` integration via `Transitio.Dependency`.
  
-[1.6.0]: https://github.com/Transitio/Transitio/compare/v1.5.0...v1.6.0
+[2.0.0]: https://github.com/Transitio/Transitio/compare/v1.6.0...v2.0.0
+[1.6.0]: Comparing v1.5.0...v1.6.0 · Transitio/Transitio
 [1.5.0]: Comparing v1.4.0...v1.5.0 · Transitio/Transitio
 [1.4.0]: Comparing v1.3.0...v1.4.0 · Transitio/Transitio
 [1.3.0]: Comparing v1.2.0...v1.3.0 · Transitio/Transitio
 [1.2.0]: Comparing v1.1.0...v1.2.0 · Transitio/Transitio
 [1.1.0]: Comparing v1.0.8...v1.1.0 · Transitio/Transitio
-[1.0.8]: Comparing v1.0.7...v1.0.8 · Transitio/Transitio  
-[1.0.7]: Comparing v1.0.6...v1.0.7 · Transitio/Transitio  
-[1.0.6]: Comparing v1.0.5...v1.0.6 · Transitio/Transitio  
-[1.0.5]: Comparing v1.0.4...v1.0.5 · Transitio/Transitio  
-[1.0.4]: Comparing v1.0.2...v1.0.3 · Transitio/Transitio  
-[1.0.2]  https://github.com/Transitio/Transitio/compare/v1.0.1...v1.0.2  
-[1.0.1]  https://github.com/Transitio/Transitio/compare/v1.0.0...v1.0.1  
-[1.0.0]  https://github.com/Transitio/Transitio/releases/tag/v1.0.0
+[1.0.8]: Comparing v1.0.7...v1.0.8 · Transitio/Transitio
+[1.0.7]: Comparing v1.0.6...v1.0.7 · Transitio/Transitio
+[1.0.6]: Comparing v1.0.5...v1.0.6 · Transitio/Transitio
+[1.0.5]: Comparing v1.0.4...v1.0.5 · Transitio/Transitio
+[1.0.4]: Comparing v1.0.3...v1.0.4 · Transitio/Transitio
+[1.0.3]: https://github.com/Transitio/Transitio/compare/v1.0.2...v1.0.3
+[1.0.2]: Comparing v1.0.1...v1.0.2 · Transitio/Transitio
+[1.0.1]: Comparing v1.0.0...v1.0.1 · Transitio/Transitio
+[1.0.0]: Release Transitio v1.0.0 · Transitio/Transitio

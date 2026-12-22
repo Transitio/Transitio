@@ -1,0 +1,34 @@
+name: CI
+ 
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+ 
+jobs:
+  build-test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+ 
+    steps:
+      - uses: actions/checkout@v4
+ 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+ 
+      - run: dotnet restore
+ 
+      # A known-vulnerable package (NU1903 high, NU1904 critical) fails the build instead of scrolling by as a warning.
+      - name: Build
+        run: dotnet build --configuration Release --no-restore -warnaserror:NU1903,NU1904
+ 
+      - name: Test
+        run: dotnet test --configuration Release --no-build
+ 

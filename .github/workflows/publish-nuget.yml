@@ -27,8 +27,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
             10.0.x
+            11.0.x
  
       # ✅ Restore
       - run: dotnet restore
@@ -76,6 +76,11 @@ jobs:
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Mapper*.snupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
  
       # ✅ Publish Dependency
       - name: Publish Dependency
@@ -83,6 +88,11 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Dependency*.nupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Dependency*.snupkg \
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
@@ -96,6 +106,11 @@ jobs:
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Validation*.snupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
  
       # ✅ Publish Mediator
       - name: Publish Mediator
@@ -103,6 +118,11 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Mediator*.nupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Mediator*.snupkg \
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
@@ -116,6 +136,11 @@ jobs:
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Assertions*.snupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
  
       # ✅ Publish Logging
       - name: Publish Logging
@@ -126,6 +151,11 @@ jobs:
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Logging*.snupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
  
       # ✅ Publish Office
       - name: Publish Office
@@ -133,6 +163,11 @@ jobs:
         run: |
           sleep 30
           dotnet nuget push ./nupkgs/Transitio.Office*.nupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+          # Debug symbols (.snupkg) go to the NuGet symbol server
+          dotnet nuget push ./nupkgs/Transitio.Office*.snupkg \
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate

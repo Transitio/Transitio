@@ -13,7 +13,7 @@ jobs:
       - uses: MigrateIQ/relgate/pro@v1
         with:
           license-key:  ${{secrets.RELGATE_LICENSE_KEY}}
-          dotnet-version:  '8.0.x'
+          dotnet-version:  '11.0.x'
           project-path:  'Transitio.sln'
           auto-remediate: 'true'
     

@@ -8,7 +8,7 @@
 [![NuGet](https://img.shields.io/nuget/v/Transitio.Logging)](https://www.nuget.org/packages/Transitio.Logging)
 [![NuGet](https://img.shields.io/nuget/v/Transitio.Office)](https://www.nuget.org/packages/Transitio.Office)
  
-Lightweight, high-performance .NET libraries for object mapping, dependency injection, validation, an in-process mediator, structured logging context, and dependency-free PDF/Word/Excel generation. Targets .NET 8 & .NET 10.
+Lightweight, high-performance .NET libraries for object mapping, dependency injection, validation, an in-process mediator, structured logging context, and dependency-free PDF/Word/Excel generation. Targets .NET 10 & .NET 11.
  
 ## Install
  
@@ -34,7 +34,12 @@ var dto = mapper.Map<UserDto>(user);
 ```
  
 Using DI? Register with `services.AddTransitio(...)` and inject `IMapper`.
+
+## Upgrading from 1.x
  
+2.0.0 targets **.NET 10 and .NET 11**; `net8.0` is no longer targeted. No code changes are needed: the public APIs are
+identical to 1.6.x. To upgrade, move your project to `net10.0` or later and update the package versions. Applications that must stay on .NET 8 should remain on the 1.6.x packages. See the [changelog](CHANGELOG.md) for details.
+
 ## Documentation
  
 Full docs live in the **[project wiki](https://github.com/Transitio/Transitio/wiki)**:
