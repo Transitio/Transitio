@@ -1,6 +1,5 @@
-
-namespace Transitio.Validation;
-
+ namespace Transitio.Validation;
+ 
 /// <summary>
 /// Concrete <see cref="IRuleBuilder{T,TProperty}"/>. Appends validators to the underlying
 /// <see cref="PropertyRule{T,TProperty}"/> and remembers the last one so chain modifiers
@@ -10,9 +9,9 @@ internal sealed class RuleBuilder<T, TProperty> : IRuleBuilder<T, TProperty>
 {
     private readonly PropertyRule<T, TProperty> _rule;
     private RuleComponent<T, TProperty>? _last;
-
+ 
     public RuleBuilder(PropertyRule<T, TProperty> rule) => _rule = rule;
-
+ 
     internal IRuleBuilder<T, TProperty> AddComponent(
         Func<T, TProperty, bool> predicate,
         Func<string, TProperty, string> messageFactory,
@@ -24,33 +23,56 @@ internal sealed class RuleBuilder<T, TProperty> : IRuleBuilder<T, TProperty>
             MessageFactory = messageFactory,
             ErrorCode = errorCode,
         };
-
+ 
         _rule.Components.Add(component);
         _last = component;
         return this;
     }
-
+ 
+    internal IRuleBuilder<T, TProperty> AddChildValidator(Func<T, TProperty, IValidator> childValidator)
+    {
+        var component = new RuleComponent<T, TProperty> { ChildValidator = childValidator };
+        _rule.Components.Add(component);
+        _last = component;
+        return this;
+    }
+ 
+    internal IRuleBuilder<T, TProperty> AddCondition(Func<T, bool> condition)
+    {
+        _rule.Conditions.Add(condition);
+        return this;
+    }
+ 
+    private static void ThrowIfChild(RuleComponent<T, TProperty>? component, string modifier)
+    {
+        if (component?.ChildValidator != null)
+            throw new InvalidOperationException(
+                $"{modifier} cannot follow SetValidator: the child validator's own messages and codes are reported unchanged.");
+    }
+ 
     public IRuleBuilder<T, TProperty> WithMessage(string message)
     {
+        ThrowIfChild(_last, nameof(WithMessage));
         if (_last != null)
             _last.MessageFactory = (_, _) => message;
         return this;
     }
-
+ 
     public IRuleBuilder<T, TProperty> WithErrorCode(string errorCode)
     {
+        ThrowIfChild(_last, nameof(WithErrorCode));
         if (_last != null)
             _last.ErrorCode = errorCode;
         return this;
     }
-
+ 
     public IRuleBuilder<T, TProperty> Cascade(CascadeMode mode)
     {
         _rule.Mode = mode;
         return this;
     }
 }
-
+ 
 /// <summary>
 /// Bridges built-in validator extension methods (declared over the public
 /// <see cref="IRuleBuilder{T,TProperty}"/>) to the internal component pipeline.

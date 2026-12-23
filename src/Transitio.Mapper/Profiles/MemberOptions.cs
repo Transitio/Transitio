@@ -55,4 +55,28 @@ public class MemberOptions<TSource>
     {
         _propertyMap.Condition = src => condition((TSource)src);
     }
+
+    /// <summary>
+    /// Writes <paramref name="value"/> to the destination member when the source value (or the
+    /// <c>MapFrom</c> result) is <c>null</c>. The same instance is shared by every mapping; for a
+    /// mutable value such as a collection use <see cref="NullSubstituteWith"/> instead.
+    /// </summary>
+    public void NullSubstitute(object value)
+    {
+        if (value == null)
+            throw new ArgumentNullException(nameof(value));
+        _propertyMap.NullSubstitute = () => value;
+    }
+ 
+    /// <summary>
+    /// Like <see cref="NullSubstitute"/>, but builds the value per mapping, e.g.
+    /// <c>NullSubstituteWith(() =&gt; new List&lt;string&gt;())</c> turns a null source collection into a
+    /// fresh empty one.
+    /// </summary>
+    public void NullSubstituteWith(Func<object> factory)
+    {
+        if (factory == null)
+            throw new ArgumentNullException(nameof(factory));
+        _propertyMap.NullSubstitute = factory;
+    }
 }
