@@ -4,7 +4,16 @@ All notable changes to this project are documented in this file.
  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
  
+### Fixed
+- **`Transitio.Mapper`** - collection properties whose elements need no mapping (`List<string>`, `string[]`,
+  `List<int>`, enum/`Guid` lists, sets, and same-typed objects without a `CreateMap`) were silently left
+  `null` on the destination; top-level `Map<List<string>>(...)` threw "Mapping not found". They are now copied
+  into the requested destination shape (array, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `HashSet<T>`,
+  `ISet<T>`). Dictionaries are still not mapped (unchanged). Property- and top-level collection mapping now share one implementation.
+
 ## [2.0.0] - 2026-12-22
  
 ### Breaking
