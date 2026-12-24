@@ -4,7 +4,31 @@ All notable changes to this project are documented in this file.
  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
  
+### Added
+- **`Transitio.Validation`** - conditional rules, collection rules and nested validators:
+  - `When` / `Unless` on a rule chain (governs the whole chain, evaluated before the property is read)
+    and as grouping blocks inside the validator (`When(x => ..., () => { RuleFor(...); })`, nestable).
+  - `RuleForEach` validates every element of a collection; failures are named `Items[0]`, `Items[1]`, ...
+  - `SetValidator` composes a child validator (instance or per-call factory, so self-referencing
+    validators work); failures are reported under the parent path (`Shipping.City`, `Lines[1].Sku`).
+    `WithMessage`/`WithErrorCode` after `SetValidator` throw `InvalidOperationException` rather than being ignored.
+    Nullable reference properties need no `!`, a base-type validator can validate a derived property, and
+    cyclic object graphs terminate (a validator is not re-entered for an instance it is already validating).
+    `RuleForEach` messages name the property (`'Tags' must not be empty.`); `PropertyName` carries the index.
+  - See `docs/validation.md` and the new demo in `samples/BasicSample`.
+- **`Transitio.Mapper`** - mapping hooks, null substitution and flattening:
+  - `BeforeMap` / `AfterMap` (with and without `IMappingContext`) on a map; `BeforeMap` sees the new or
+    supplied destination before members are mapped, `AfterMap` the final result. Base (`Include`d) hooks run first.
+  - `ForMember(..., o => o.NullSubstitute(value))` and `NullSubstituteWith(() => ...)` supply a value for
+    a null source member or `MapFrom` result (a type mismatch fails at configuration time).
+  - Flattening convention: `CustomerAddressCity` maps from `Customer.Address.City` with no `ForMember`;
+    exact matches and `ForMember` take precedence, null intermediates are skipped (the member keeps its initializer value), `SetIgnoreNullValues` applies to a null leaf, and
+    `AssertConfigurationIsValid()` understands it.
+  - See `docs/mapping-features.md` and the new demo in `samples/BasicSample`.
+
 ## [2.0.0] - 2026-12-22
  
 ### Breaking

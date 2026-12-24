@@ -127,3 +127,58 @@ var config = new TransitioMapperConfiguration(cfg =>
 ```
  
  
+ 
+## Hooks – `BeforeMap` / `AfterMap`
+ 
+Run code on the destination around the member mapping. `BeforeMap` sees a freshly created destination
+(or the instance you passed to `Map(source, destination)`) before any member is mapped; `AfterMap`
+sees the final result, including `ForMember` values, and may adjust it. Both have an overload that
+also receives the `IMappingContext`. Hooks run in registration order, base (`Include`d) maps first,
+and once per element when mapping collections.
+ 
+```csharp
+cfg.CreateMap<Order, OrderDto>()
+   .BeforeMap((src, dest) => dest.Status = "New")
+   .AfterMap((src, dest) => dest.Summary = $"{dest.Id}: {dest.Total:C}");
+```
+ 
+A member that is `Ignore`d, or whose `Condition` is false, is reset after `BeforeMap` exactly as it is
+without hooks, so seed such members in `AfterMap`. Hooks are not run when `ConvertUsing` replaces the
+mapping; with `Using`, `BeforeMap` cannot run (there is no destination yet) but `AfterMap` still runs on
+the object `Using` produced.
+ 
+## Substituting nulls – `NullSubstitute`
+ 
+`NullSubstitute` supplies the value to write when the source member (or a `MapFrom` result) is `null`.
+A non-null source, including `""`, is left alone. It takes precedence over `SetIgnoreNullValues`, and
+it is validated when the map is configured (a value that can't be assigned to the member throws then).
+ 
+```csharp
+cfg.CreateMap<User, UserDto>()
+   .ForMember(d => d.Nickname, o => o.NullSubstitute("N/A"))
+   // a shared instance would be mutable, so build collections per mapping:
+   .ForMember(d => d.Tags, o => o.NullSubstituteWith(() => new List<string>()));
+```
+ 
+`NullSubstituteWith` invokes its factory once at configuration to check the type, then once per null.
+`ReverseMap()` does not copy a substitute.
+ 
+## Flattening convention
+ 
+A destination member with no same-named source member is matched to a nested source path by splitting
+its PascalCase name: `CustomerAddressCity` reads `source.Customer.Address.City`.
+ 
+```csharp
+public class Order { public Customer Customer { get; set; } }          // Customer.Name, Customer.Address.City
+public class OrderDto { public string CustomerName { get; set; } public string CustomerAddressCity { get; set; } }
+ 
+cfg.CreateMap<Order, OrderDto>(); // no ForMember needed
+```
+ 
+- An exact same-name member always wins; `ForMember` (`MapFrom`/`Ignore`) overrides flattening.
+- When several prefixes fit, the longest wins. Each remainder must start at an upper-case boundary.
+- Only simple leaf types (primitives, enums, string, `DateTime`, `decimal`, `Guid`, and their nullable forms)
+  with the same underlying type as the destination member are flattened; a nullable source can't feed a non-nullable member.
+- A `null` anywhere along the path leaves the destination at its default (or, with `Map(source, destination)`,
+  at its existing value). Combine with `NullSubstitute` to give it a value.
+- `AssertConfigurationIsValid()` accepts flattened members. `ReverseMap()` does not un-flatten.

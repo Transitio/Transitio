@@ -24,4 +24,10 @@ public class PropertyMap
     public Func<object, IMappingContext, object>? CustomMappingWithContext { get; set; }
 
     public Func<object, bool>? Condition { get; set; }
+ 
+    /// <summary>
+    /// Produces the value written to the destination when the source value (or the custom mapping's
+    /// result) is <c>null</c>. Called once per mapping so a factory can return a fresh instance.
+    /// </summary>
+    public Func<object>? NullSubstitute { get; set; }
 }
