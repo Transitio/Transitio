@@ -59,7 +59,7 @@ await mediator.Send(new DoWork("nightly"));
  
 A notification implements `INotification` and is delivered to every registered
 `INotificationHandler<TNotification>`. Handlers run **sequentially** in registration order; zero
-handlers is a no-op. Every handler is invoked even if an earlier one throws — the collected
+handlers is a no-op (see [Parallel publishing](#parallel-publishing) to change that). Every handler is invoked even if an earlier one throws — the collected
 failures are surfaced together as an `AggregateException`, so one faulty handler never silently
 skips the rest.
  
@@ -78,6 +78,26 @@ public class WriteAuditLog : INotificationHandler<UserRegistered>
  
 await mediator.Publish(new UserRegistered("ada@example.com")); // both handlers fire
 ```
+ 
+### Parallel publishing
+ 
+By default handlers run one after another. To start every handler before awaiting any of them, set the
+publish strategy when registering the mediator:
+ 
+```csharp
+services.AddTransitioMediator(
+    o => o.PublishStrategy = NotificationPublishStrategy.Parallel,
+    typeof(UserRegistered).Assembly);
+```
+ 
+Handlers then overlap wherever they `await`. Failure semantics are the same as sequential: every handler
+runs, and all failures are collected into one `AggregateException`; cancellation surfaces as an
+`OperationCanceledException` under both strategies.
+ 
+Handlers resolved from the same scope share that scope's services, so with `Parallel` a scoped service
+such as an EF Core `DbContext` (not thread-safe) may be used by several handlers at once. Keep to
+`Sequential` (the default) if your handlers share such services. Calling the plain `AddTransitioMediator`
+overloads never resets the options; the last configuring call wins.
  
 ## Pipeline behaviors
  
@@ -127,8 +147,8 @@ services.AddTransitioMediator(typeof(PingHandler).Assembly); // LoggingBehavior<
 ```
  
 Only behaviors generic in **both** type parameters are auto-registered this way. A behavior that's
-only partially generic (e.g. fixed to a specific response type) is not discovered and needs manual
-registration. Closed behaviors from the same scan always wrap open-generic ones from the outside —
+only partially generic (e.g. fixed to a specific response type) is not discovered by the scan; register
+it with `AddTransitioPipelineBehavior` (below) or manually. Closed behaviors from the same scan always wrap open-generic ones from the outside —
 this ordering comes from the two-pass scan itself and isn't independently configurable.
  
 Manual registration still works if you'd rather be explicit, or need a specific behavior on a
@@ -150,11 +170,22 @@ instead:
 services.AddTransient<IPipelineBehavior<Greet, string>, StringResponseBehavior<Greet>>();
 ```
  
+`AddTransitioPipelineBehavior` does that for you: it closes the behavior over every concrete request type
+in the assemblies you pass that implements `IRequest<string>` (request types that violate the
+behavior's generic constraints are skipped), and is idempotent:
+ 
+```csharp
+services.AddTransitioPipelineBehavior(typeof(StringResponseBehavior<>), typeof(Greet).Assembly);
+services.AddTransitioPipelineBehavior(typeof(LoggingBehavior<,>));   // fully open: no assemblies needed
+```
+ 
+An optional `ServiceLifetime` overload is available; the behavior must be generic in `TRequest` only
+(or in both parameters).
+ 
 Open-generic `IRequestHandler<,>`/`INotificationHandler<>` implementations are not discovered by
 this scan — only pipeline behaviors.
  
 ## Not in this version
  
 The following are planned for a later release: streaming requests (`IStreamRequest` /
-`IAsyncEnumerable`), configurable notification publishing strategies (parallel / whenAll), and
-`RequestPreProcessor` / `RequestPostProcessor` hooks.
+`IAsyncEnumerable`) and `RequestPreProcessor` / `RequestPostProcessor` hooks.

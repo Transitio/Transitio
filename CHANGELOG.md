@@ -4,7 +4,22 @@ All notable changes to this project are documented in this file.
  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
  
+### Added
+- **Mediator: parallel notification publishing.** `AddTransitioMediator(o => o.PublishStrategy = NotificationPublishStrategy.Parallel, ...)`
+  starts all handlers before awaiting any. Sequential remains the default; failures from every handler are still
+  collected into one `AggregateException`.
+- **Mediator: `AddTransitioPipelineBehavior`** registers a behavior that is generic only in `TRequest` (fixed
+  response type) by closing it over the request types in the given assemblies. This is the supported route for
+  the "partially generic behavior" limitation noted in 1.4.0; the assembly scan itself is unchanged.
+ 
+### Fixed
+- **Mediator:** the request-wrapper cache is now keyed by request type and response type, so sending the same
+  request as `Send<string>` and then `Send<object>` (covariant `IRequest<out TResponse>`) no longer throws
+  `InvalidCastException`; the second call reports a clear "no handler" error instead.
+
 ## [2.0.0] - 2026-12-22
  
 ### Breaking
