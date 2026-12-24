@@ -85,6 +85,16 @@ window.Should().BeInRange(TimeSpan.Zero, TimeSpan.FromHours(1));
 grade.Should().BeGreaterThanOrEqualTo('B');
 ```
  
+`DateTime`, `DateTimeOffset` and `TimeSpan` also have `BeCloseTo(expected, precision)` (inclusive, in both
+directions; `DateTimeOffset` compares instants, so offsets don't matter). `Match(predicate)` is available on
+every comparable and numeric value, and `Match<T>(predicate)` on objects (a null or wrong-typed value fails).
+ 
+```csharp
+savedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(2));
+elapsed.Should().BeCloseTo(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(250));
+count.Should().Match(n => n % 2 == 0);
+```
+ 
 ## Collections
  
 The sequence is enumerated once, so lazy queries and single-pass iterators are safe to assert on.
@@ -95,6 +105,14 @@ names.Should().Contain("Ada").And.Contain(n => n.StartsWith("Al"));
 ages.Should().OnlyContain(a => a >= 0);
 result.Should().ContainSingle();
 result.Should().BeEquivalentTo(new[] { 3, 2, 1 });  // same elements, any order
+result.Should().BeInAscendingOrder();                // ties allowed; also ...Descending, a key selector or an IComparer<T>
+orders.Should().BeInDescendingOrder(o => o.Total);
+names.Should().BeInAscendingOrder(StringComparer.CurrentCulture);  // strings are compared ordinally unless you pass a comparer
+small.Should().BeSubsetOf(all);                     // every element is in `all`
+all.Should().BeSupersetOf(small);                   // contains every element of `small`
+steps.Should().ContainInOrder("build", "test");     // relative order, gaps allowed
+steps.Should().ContainInConsecutiveOrder("test", "pack");  // one unbroken run
+items.Should().Match(list => list.Sum() == 6);      // predicate over the whole collection
 ```
  
 ## Dictionaries
@@ -146,6 +164,4 @@ Func<Task> ok = () => service.SaveAsync(entity);
 await ok.Should().NotThrowAsync();
 ```
  
-`Throw`/`ThrowAsync` return an `ExceptionAssertions<T>` whose `.Which` exposes the captured exception for
-further assertions.
- 
+`Throw`/`ThrowAsync` return an `ExceptionAssertions<T>` whose `.Which` exposes the captured exception for further assertions.

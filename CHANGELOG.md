@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Mediator:** the request-wrapper cache is now keyed by request type and response type, so sending the same
   request as `Send<string>` and then `Send<object>` (covariant `IRequest<out TResponse>`) no longer throws
   `InvalidCastException`; the second call reports a clear "no handler" error instead.
+- **Assertions:** `BeInAscendingOrder` / `BeInDescendingOrder` (default comparer, custom `IComparer<T>`, or key selector),
+  `BeSubsetOf`, `BeSupersetOf`, `ContainInOrder`, `ContainInConsecutiveOrder` and `Match(predicate)` for collections;
+  `BeCloseTo(expected, precision)` for `DateTime`, `DateTimeOffset` and `TimeSpan`; `Match(predicate)` for comparable and
+  numeric values and `Match<T>(predicate)` for objects. Ordering assertions compare strings ordinally (never by the
+  current culture; pass `StringComparer.CurrentCulture` to opt in) and report non-comparable elements with a clear
+  `InvalidOperationException` that points to the comparer and key-selector overloads.
 
 ## [2.0.0] - 2026-12-22
  
