@@ -4,7 +4,14 @@ All notable changes to this project are documented in this file.
  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
  
+### Added
+- **Dependency:** `Decorate<TService, TDecorator>()`, `Decorate(Type, Type)` and `Decorate<TService>(factory)` wrap
+  existing service registrations with a decorator. Lifetime and registration order are preserved, the container still
+  owns and disposes the inner instance, and repeated calls nest.
+
 ## [2.0.0] - 2026-12-22
  
 ### Breaking
