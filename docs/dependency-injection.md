@@ -166,3 +166,30 @@ services.TryAddTransitio(cfg => cfg.CreateMap<Order, OrderDto>()); // skipped if
 > available without knowing whether another module already configured it.
  
  
+ 
+## Decorating services – `Decorate`
+ 
+`Decorate` wraps an already-registered service with another implementation of the same interface
+(caching, logging, retries) without touching the original registration:
+ 
+```csharp
+services.AddScoped<IOrderRepository, SqlOrderRepository>();
+services.Decorate<IOrderRepository, CachedOrderRepository>();
+// CachedOrderRepository(IOrderRepository inner, IMemoryCache cache)
+ 
+services.Decorate<IOrderRepository>((inner, sp) => new AuditedRepository(inner, sp.GetRequiredService<IClock>()));
+```
+ 
+- The decorator needs a public constructor with a parameter for the service type (the inner instance);
+  its other parameters are resolved from the container.
+- Every unkeyed registration of the service is wrapped in place, so `IEnumerable<T>` keeps its order.
+- The decorator takes over the original lifetime. The original moves to a private keyed registration, so
+  the container still builds, injects and disposes it.
+- Calling `Decorate` again wraps the previous decorator: the last call is the outermost.
+- Call it after the service is registered (it throws otherwise). Open generic and keyed services are not
+  supported.
+- Note: this method has the same name and shape as Scrutor's `Decorate`; if you import both libraries,
+  call one of them as a static method to disambiguate.
+ 
+> There is no separate "validate on start" hook: `cfg.ValidateConfiguration()` already validates the
+> mapping configuration while the services are being registered (see above).

@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numeric values and `Match<T>(predicate)` for objects. Ordering assertions compare strings ordinally (never by the
   current culture; pass `StringComparer.CurrentCulture` to opt in) and report non-comparable elements with a clear
   `InvalidOperationException` that points to the comparer and key-selector overloads.
+- **Dependency:** `Decorate<TService, TDecorator>()`, `Decorate(Type, Type)` and `Decorate<TService>(factory)` wrap
+  existing service registrations with a decorator. Lifetime and registration order are preserved, the container still
+  owns and disposes the inner instance, and repeated calls nest.
 
 ## [2.0.0] - 2026-12-22
  
