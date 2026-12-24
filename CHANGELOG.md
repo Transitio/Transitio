@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     cyclic object graphs terminate (a validator is not re-entered for an instance it is already validating).
     `RuleForEach` messages name the property (`'Tags' must not be empty.`); `PropertyName` carries the index.
   - See `docs/validation.md` and the new demo in `samples/BasicSample`.
+  
 - **`Transitio.Mapper`** - mapping hooks, null substitution and flattening:
   - `BeforeMap` / `AfterMap` (with and without `IMappingContext`) on a map; `BeforeMap` sees the new or
     supplied destination before members are mapped, `AfterMap` the final result. Base (`Include`d) hooks run first.
@@ -28,9 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     exact matches and `ForMember` take precedence, null intermediates are skipped (the member keeps its initializer value), `SetIgnoreNullValues` applies to a null leaf, and
     `AssertConfigurationIsValid()` understands it.
   - See `docs/mapping-features.md` and the new demo in `samples/BasicSample`.
-
-
-## [Unreleased]
  
 ### Fixed
 - **`Transitio.Mapper`** - collection properties whose elements need no mapping (`List<string>`, `string[]`,
