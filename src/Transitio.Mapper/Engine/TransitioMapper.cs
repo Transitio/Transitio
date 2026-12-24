@@ -466,53 +466,31 @@ public class TransitioMapper : IMapper
     {
         var sourceEnumerable = (System.Collections.IEnumerable)source;
  
-        var sourceItemType = GetCollectionItemType(sourceType);
-        var destItemType = GetCollectionItemType(destType);
+        if (CollectionHelper.IsDictionary(sourceType) || CollectionHelper.IsDictionary(destType))
+            throw new InvalidOperationException("Mapping dictionaries is not supported");
+ 
+        var sourceItemType = CollectionHelper.GetItemType(sourceType);
+        var destItemType = CollectionHelper.GetItemType(destType);
  
         if (sourceItemType == null || destItemType == null)
             throw new InvalidOperationException("Only generic collections are supported");
  
-        var listType = typeof(List<>).MakeGenericType(destItemType);
-        var destinationList = (System.Collections.IList)Activator.CreateInstance(listType)!;
+        // Elements with a configured map run the full pipeline; elements the destination already
+        // accepts (strings, numbers, same-typed objects, ...) are copied as-is.
+        var needsMapping = !destItemType.IsAssignableFrom(sourceItemType)
+            || _mappings.Any(m => m.CanHandle(sourceItemType, destItemType));
+ 
+        var destinationList = CollectionHelper.NewList(destItemType);
  
         foreach (var item in sourceEnumerable)
         {
-            // Each element runs the full pipeline (converters/ property maps) and share the context.
-            var mappedItem = item == null ? null : MapWithContext(item, sourceItemType, destItemType, context);
-            destinationList.Add(mappedItem);
+            // Each element runs the full pipeline (converters/ property maps) and shares the context.
+            destinationList.Add(item == null || !needsMapping
+                ? item
+                : MapWithContext(item, sourceItemType, destItemType, context));
         }
  
-        if (destType.IsArray)
-        {
-            var array = System.Array.CreateInstance(destItemType, destinationList.Count);
-            destinationList.CopyTo(array, 0);
-            return array;
-        }
- 
-        if (destType.IsAssignableFrom(listType) || destType.IsInterface)
-            return destinationList;
- 
-        if (Activator.CreateInstance(destType) is System.Collections.IList customList)
-        {
-            foreach (var item in destinationList)
-                customList.Add(item);
-            return customList;
-        }
- 
-        throw new InvalidOperationException($"Destination collection type '{destType.Name}' is not supported");
-    }
- 
-    private static System.Type? GetCollectionItemType(System.Type type)
-    {
-        if (type.IsArray)
-            return type.GetElementType();
- 
-        if (type.IsGenericType)
-            return type.GetGenericArguments().FirstOrDefault();
- 
-        var enumerableInterface = type.GetInterfaces()
-            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Collections.Generic.IEnumerable<>));
- 
-        return enumerableInterface?.GetGenericArguments().FirstOrDefault();
+        return CollectionHelper.Build(destType, destItemType, destinationList)
+            ?? throw new InvalidOperationException($"Destination collection type '{destType.Name}' is not supported");
     }
 }

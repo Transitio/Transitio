@@ -56,6 +56,14 @@ var dto = mapper.Map<UserDto>(user);      // User -> UserDto
 var back = mapper.Map<User>(dto);         // UserDto -> User
 ```
  
+Collections whose elements need no mapping are copied too: `List<string>`, `string[]`, `List<int>`,
+enum and `Guid` lists, `HashSet<T>` / `ISet<T>`, and so on, into any destination shape (`List<T>`,
+arrays, `IList<T>`, `IReadOnlyList<T>`, sets). The result is a new collection, so changing it doesn't
+change the source's. Elements of a type the destination already accepts but that has no `CreateMap`
+(for example `List<Tag>` to `List<Tag>`) are copied by reference. Elements that need a conversion
+that isn't configured (such as `List<int>` to `List<string>`) and dictionaries are not mapped and
+leave the destination property at its default. 
+
 ## Preserve destination defaults – `SetIgnoreNullValues(true)`
  
 ```csharp

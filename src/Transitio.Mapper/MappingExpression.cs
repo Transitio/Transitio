@@ -246,7 +246,7 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
                 continue;
  
             // Auto-map nested collection properties (e.g. List<Order> -> List<OrderDto>).
-            if (IsCollectionType(sourceProp.PropertyType) && IsCollectionType(destProp.PropertyType))
+            if (CollectionHelper.IsCollectionType(sourceProp.PropertyType) && CollectionHelper.IsCollectionType(destProp.PropertyType))
             {
                 var mappedCollection = MapNestedCollection(sourceValue, sourceProp.PropertyType, destProp.PropertyType, context);
                 if (mappedCollection != null)
@@ -556,69 +556,36 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
         : mapping.Map(source, context);
     }
  
-    // Maps a nested collection property, reusing element type maps and the shared
-    // mapping context (so cycle detection still applies). Returns null when no element
-    // mapping is configured, leaving the destination property at its default.
+    // Maps a nested collection property, reusing element type maps and the shared mapping context
+    // (so cycle detection still applies). Elements with a configured map are mapped; elements without
+    // one are copied as-is when the destination's element type accepts them (strings, numbers, enums,
+    // Guids, same-typed objects, ...). Returns null - leaving the destination at its default - for
+    // dictionaries, element types that need a mapping that doesn't exist, or unsupported shapes.
     private object? MapNestedCollection(object sourceValue, Type sourceType, Type destType, MappingContext context)
     {
-        var srcItemType = GetCollectionItemType(sourceType);
-        var destItemType = GetCollectionItemType(destType);
+        if (CollectionHelper.IsDictionary(sourceType) || CollectionHelper.IsDictionary(destType))
+            return null;
+ 
+        var srcItemType = CollectionHelper.GetItemType(sourceType);
+        var destItemType = CollectionHelper.GetItemType(destType);
  
         if (srcItemType == null || destItemType == null)
             return null;
  
         var itemMapping = GetMapping(srcItemType, destItemType);
  
-        if (itemMapping == null)
+        if (itemMapping == null && !destItemType.IsAssignableFrom(srcItemType))
             return null;
  
-        var listType = typeof(List<>).MakeGenericType(destItemType);
-        var list = (System.Collections.IList)Activator.CreateInstance(listType)!;
+        var list = CollectionHelper.NewList(destItemType);
  
         foreach (var item in (System.Collections.IEnumerable)sourceValue)
         {
-            list.Add(item == null ? null : MapThroughPipeline(item, srcItemType, destItemType, itemMapping, context));
+            list.Add(item == null || itemMapping == null
+                ? item
+                : MapThroughPipeline(item, srcItemType, destItemType, itemMapping, context));
         }
  
-        if (destType.IsArray)
-        {
-            var array = Array.CreateInstance(destItemType, list.Count);
-            list.CopyTo(array, 0);
-            return array;
-        }
- 
-        if (destType.IsAssignableFrom(listType) || destType.IsInterface)
-        {
-            return list;
-        }
-        if (Activator.CreateInstance(destType) is System.Collections.IList customList)
-        {
-            foreach (var x in list)
-            {
-                customList.Add(x);
-            }
-            return customList;
-        }
-        return list;
-    }
- 
-    private static bool IsCollectionType(Type type)
-    {
-        return type != typeof(string)
-        && typeof(System.Collections.IEnumerable).IsAssignableFrom(type);
-    }
- 
-    private static Type? GetCollectionItemType(Type type)
-    {
-        if (type.IsArray)
-            return type.GetElementType();
- 
-        if (type.IsGenericType)
-            return type.GetGenericArguments().FirstOrDefault();
- 
-        var enumerableInterface = type.GetInterfaces()
-            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
- 
-        return enumerableInterface?.GetGenericArguments().FirstOrDefault();
+        return CollectionHelper.Build(destType, destItemType, list);
     }
 }
