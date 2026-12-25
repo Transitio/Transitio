@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     cyclic object graphs terminate (a validator is not re-entered for an instance it is already validating).
     `RuleForEach` messages name the property (`'Tags' must not be empty.`); `PropertyName` carries the index.
   - See `docs/validation.md` and the new demo in `samples/BasicSample`.
-  
+ 
 - **`Transitio.Mapper`** - mapping hooks, null substitution and flattening:
   - `BeforeMap` / `AfterMap` (with and without `IMappingContext`) on a map; `BeforeMap` sees the new or
     supplied destination before members are mapped, `AfterMap` the final result. Base (`Include`d) hooks run first.
@@ -29,22 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     exact matches and `ForMember` take precedence, null intermediates are skipped (the member keeps its initializer value), `SetIgnoreNullValues` applies to a null leaf, and
     `AssertConfigurationIsValid()` understands it.
   - See `docs/mapping-features.md` and the new demo in `samples/BasicSample`.
- 
-### Fixed
-- **`Transitio.Mapper`** - collection properties whose elements need no mapping (`List<string>`, `string[]`,
-  `List<int>`, enum/`Guid` lists, sets, and same-typed objects without a `CreateMap`) were silently left
-  `null` on the destination; top-level `Map<List<string>>(...)` threw "Mapping not found". They are now copied
-  into the requested destination shape (array, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `HashSet<T>`,
-  `ISet<T>`). Dictionaries are still not mapped (unchanged). Property- and top-level collection mapping now share one implementation.
 - **Mediator: parallel notification publishing.** `AddTransitioMediator(o => o.PublishStrategy = NotificationPublishStrategy.Parallel, ...)`
   starts all handlers before awaiting any. Sequential remains the default; failures from every handler are still
   collected into one `AggregateException`.
 - **Mediator: `AddTransitioPipelineBehavior`** registers a behavior that is generic only in `TRequest` (fixed
   response type) by closing it over the request types in the given assemblies. This is the supported route for
   the "partially generic behavior" limitation noted in 1.4.0; the assembly scan itself is unchanged.
-- **Mediator:** the request-wrapper cache is now keyed by request type and response type, so sending the same
-  request as `Send<string>` and then `Send<object>` (covariant `IRequest<out TResponse>`) no longer throws
-  `InvalidCastException`; the second call reports a clear "no handler" error instead.
 - **Assertions:** `BeInAscendingOrder` / `BeInDescendingOrder` (default comparer, custom `IComparer<T>`, or key selector),
   `BeSubsetOf`, `BeSupersetOf`, `ContainInOrder`, `ContainInConsecutiveOrder` and `Match(predicate)` for collections;
   `BeCloseTo(expected, precision)` for `DateTime`, `DateTimeOffset` and `TimeSpan`; `Match(predicate)` for comparable and
@@ -54,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dependency:** `Decorate<TService, TDecorator>()`, `Decorate(Type, Type)` and `Decorate<TService>(factory)` wrap
   existing service registrations with a decorator. Lifetime and registration order are preserved, the container still
   owns and disposes the inner instance, and repeated calls nest.
+ 
+### Fixed
+- **`Transitio.Mapper`** - collection properties whose elements need no mapping (`List<string>`, `string[]`,
+  `List<int>`, enum/`Guid` lists, sets, and same-typed objects without a `CreateMap`) were silently left
+  `null` on the destination; top-level `Map<List<string>>(...)` threw "Mapping not found". They are now copied
+  into the requested destination shape (array, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `HashSet<T>`,
+  `ISet<T>`). Dictionaries are still not mapped (unchanged). Property- and top-level collection mapping now share one implementation.
+- **Mediator:** the request-wrapper cache is now keyed by request type and response type, so sending the same
+  request as `Send<string>` and then `Send<object>` (covariant `IRequest<out TResponse>`) no longer throws
+  `InvalidCastException`; the second call reports a clear "no handler" error instead.
 
 ## [2.0.0] - 2026-12-22
  
