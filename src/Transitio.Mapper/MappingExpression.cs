@@ -8,11 +8,12 @@ using System.Reflection;
  
 namespace Transitio.Mapper;
  
-public class MappingExpression<TSource, TDestination> : IMappingDefinition
+public partial class MappingExpression<TSource, TDestination> : IMappingDefinition
 {
     private Func<TSource, TDestination>? _compiledFunc;
     private Func<TSource, TDestination>? _customFunc;
     private Action<TSource, TDestination>? _compiledAssign;
+    private Action<TSource, TDestination>? _compiledAssignUnbound;
     private Func<TDestination>? _factory;
  
     private readonly TypeMap _typeMap;
@@ -194,15 +195,25 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
  
     public object Map(object source, MappingContext context)
     {
-        if (context.ObjectCache.TryGetValue(source, out var cached))
+        // The cache is keyed by source only, so an entry of another type (the source mapped to a different
+        // destination, e.g. a constructor argument taken from the source itself) is not this mapping's result.
+        if (context.TryGetMapped(source, typeof(TDestination), out var cached))
             return cached;
  
         var customFunc = _customFunc;
         if (customFunc != null)
         {
             var customResult = customFunc((TSource)source);
-            context.ObjectCache[source] = customResult!;
+            context.SetMapped(source, typeof(TDestination), customResult!);
             return customResult!;
+        }
+ 
+        // No parameterless constructor (or ConstructUsing): build the instance through the plan, then map the
+        // members the constructor did not bind. Same flow as map-into-existing, so BeforeMap sees the instance.
+        if (UsesConstructor)
+        {
+            var constructed = (TDestination)Construct(source, context);
+            return MapInto((TSource)source, constructed, context, ((IConstructingMapping)this).BoundMembers)!;
         }
  
         // BeforeMap hooks need the destination before members are mapped, so create it first and
@@ -215,7 +226,7 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
  
         var compiled = _compiledFunc ??= BuildExpression();
         var result = compiled((TSource)source);
-        context.ObjectCache[source] = result!;
+        context.SetMapped(source, typeof(TDestination), result!);
  
         ApplyNestedMappings(source, result!, context);
  
@@ -225,11 +236,14 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
     // Maps every non-simple destination property (nested objects/collections) from source onto
     // an already-constructed result. Shared by Map() and MapInto() so both the create-new and
     // map-into-existing-instance paths apply the same nested-mapping rules.
-    private void ApplyNestedMappings(object source, object result, MappingContext context)
+    private void ApplyNestedMappings(object source, object result, MappingContext context, IReadOnlySet<string>? bound = null)
     {
         foreach (var destProp in typeof(TDestination).GetProperties())
         {
             if (!destProp.CanWrite)
+                continue;
+ 
+            if (bound != null && bound.Contains(destProp.Name))
                 continue;
  
             var sourceProp = typeof(TSource).GetProperty(destProp.Name);
@@ -273,19 +287,21 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
     /// properties are still freshly allocated by <see cref="ApplyNestedMappings"/>; only the
     /// top-level destination instance is reused.
     /// </summary>
-    internal TDestination MapInto(TSource source, TDestination destination, MappingContext context)
+    internal TDestination MapInto(TSource source, TDestination destination, MappingContext context, IReadOnlySet<string>? bound = null)
     {
-        if (context.ObjectCache.TryGetValue(source!, out var cached))
+        if (context.TryGetMappedExact(source!, typeof(TDestination), out var cached))
             return (TDestination)cached;
  
-        context.ObjectCache[source!] = destination!;
+        context.SetMapped(source!, typeof(TDestination), destination!);
  
         MappingHooks.Run(_typeMaps, _typeMap, before: true, source!, destination!, context);
  
-        var assign = _compiledAssign ??= BuildAssignExpression();
+        var assign = bound is { Count: > 0 }
+            ? _compiledAssignUnbound ??= BuildAssignExpression(bound)
+            : _compiledAssign ??= BuildAssignExpression(null);
         assign(source, destination);
  
-        ApplyNestedMappings(source!, destination!, context);
+        ApplyNestedMappings(source!, destination!, context, bound);
  
         return destination;
     }
@@ -396,11 +412,14 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
     // The simple-member matching rule shared by BuildExpression (new-instance) and
     // BuildAssignExpression (map-into-existing-instance): a writable destination property with a
     // same-name source property of a "simple" (directly assignable) type.
-    private IEnumerable<(PropertyInfo DestProp, PropertyInfo SourceProp)> GetSimpleMemberPairs()
+    private IEnumerable<(PropertyInfo DestProp, PropertyInfo SourceProp)> GetSimpleMemberPairs(IReadOnlySet<string>? bound = null)
     {
         foreach (var destProp in typeof(TDestination).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (!destProp.CanWrite)
+                continue;
+ 
+            if (bound != null && bound.Contains(destProp.Name))
                 continue;
  
             var sourceProp = typeof(TSource).GetProperty(destProp.Name);
@@ -418,11 +437,14 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
     // Destination members with no same-named source member that the flattening convention resolves
     // to a nested source path (CustomerAddressCity <- Customer.Address.City). A ForMember that maps or
     // ignores the member takes precedence, so it isn't flattened.
-    private IEnumerable<(PropertyInfo DestProp, PropertyInfo[] Path)> GetFlattenedMembers()
+    private IEnumerable<(PropertyInfo DestProp, PropertyInfo[] Path)> GetFlattenedMembers(IReadOnlySet<string>? bound = null)
     {
         foreach (var destProp in typeof(TDestination).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (!destProp.CanWrite || !IsSimpleType(destProp.PropertyType))
+                continue;
+ 
+            if (bound != null && bound.Contains(destProp.Name))
                 continue;
  
             if (typeof(TSource).GetProperty(destProp.Name) != null)
@@ -497,18 +519,18 @@ public class MappingExpression<TSource, TDestination> : IMappingDefinition
     // Assign-based counterpart of BuildExpression: writes directly into an existing destination
     // parameter instead of Expression.New/MemberInit, so Map(source, destination) can populate an
     // instance the caller already owns.
-    private Action<TSource, TDestination> BuildAssignExpression()
+    private Action<TSource, TDestination> BuildAssignExpression(IReadOnlySet<string>? bound)
     {
         var sourceParam = Expression.Parameter(typeof(TSource), "src");
         var destParam = Expression.Parameter(typeof(TDestination), "dest");
  
-        var assignments = GetSimpleMemberPairs()
+        var assignments = GetSimpleMemberPairs(bound)
             .Select(p => (Expression)Expression.Assign(
                 Expression.Property(destParam, p.DestProp),
                 Expression.Property(sourceParam, p.SourceProp)))
             .ToList();
  
-        assignments.AddRange(GetFlattenedMembers()
+        assignments.AddRange(GetFlattenedMembers(bound)
             .Select(f => AssignFlattened(sourceParam, f.Path, 0, destParam, f.DestProp)));
  
         // Expression.Block requires at least one expression; guard the no-simple-members case.

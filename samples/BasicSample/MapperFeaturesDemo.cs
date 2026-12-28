@@ -88,7 +88,7 @@ public static class MapperFeaturesDemo
         RunMappingContextDemo(mapper);
         RunMapIntoExistingInstanceWithConverterThrowsDemo(mapper);
         RunAssertConfigurationIsValidDemo();
- 
+        RunConstructorMappingDemo();
     }
  
  
@@ -472,6 +472,51 @@ public static class MapperFeaturesDemo
         Console.WriteLine($"- NullSubstitute: Reference='{sparse.Reference}', Tags empty list: {sparse.Tags is { Count: 0 }}, null customer flattens to '{sparse.CustomerName}'");
         Console.WriteLine();
     }
+
+    // Records and immutable classes have no parameterless constructor, so the mapper constructs them: each
+    // constructor parameter is filled from a same-named source member (ignoring case), the flattening
+    // convention, a ForMember/ForCtorParam configuration, or the parameter's default. Members a constructor
+    // binds are not assigned again afterwards; the rest are mapped as usual.
+    static void RunConstructorMappingDemo()
+    {
+        Console.WriteLine("=== Constructor mapping (records and immutable types) ===");
+ 
+        var invoice = new Invoice
+        {
+            Number = 7,
+            Reference = "PO-42",
+            Tags = new List<string> { "rush", "eu" },
+            Customer = new InvoiceCustomer { Name = "Ada", Address = new InvoiceAddress { City = "Oslo" } },
+        };
+ 
+        var mapper = new TransitioMapperConfiguration(cfg =>
+        {
+            cfg.CreateMap<Invoice, InvoiceRecord>();                       // positional record: nothing to configure
+            cfg.CreateMap<Invoice, Receipt>()
+                .ForCtorParam("title", o => o.MapFrom(s => $"  invoice {s.Number}  "));   // parameter with no source member
+            cfg.CreateMap<Invoice, Ticket>()
+                .ConstructUsing(s => new Ticket(s.Number));                // picks between two equally good constructors
+        }).BuildMapper();
+ 
+        var record = mapper.Map<InvoiceRecord>(invoice);
+        Console.WriteLine($"- positional record: {record.Number} {record.Reference} [{string.Join(",", record.Tags)}] {record.CustomerName} / {record.CustomerAddressCity} (flattened into constructor parameters)");
+ 
+        var receipt = mapper.Map<Receipt>(invoice);
+        Console.WriteLine($"- constructor normalizes: Title='{receipt.Title}' (not overwritten), Reference='{receipt.Reference}' (init-only, mapped after construction)");
+ 
+        Console.WriteLine($"- ConstructUsing: ticket built via the {mapper.Map<Ticket>(invoice).Origin} constructor");
+ 
+        try
+        {
+            new TransitioMapperConfiguration(cfg => cfg.CreateMap<Invoice, Ticket>()).BuildMapper().Map<Ticket>(invoice);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.WriteLine($"- without ConstructUsing: {ex.Message}");
+        }
+ 
+        Console.WriteLine();
+    }
 }
  
 public class InvoiceAddress { public string? City { get; set; } }
@@ -492,4 +537,31 @@ public class InvoiceSummary
     public string? CustomerAddressCity { get; set; }   // flattened from Customer.Address.City
     public string? Notes { get; set; }                  // no source member: only BeforeMap sets it
     public string? Headline { get; set; }               // no source member: only AfterMap sets it
+}
+ 
+// Constructor-mapped destinations: no parameterless constructor, so the mapper builds them through their constructor.
+public record InvoiceRecord(int Number, string? Reference, IReadOnlyList<string> Tags, string? CustomerName, string? CustomerAddressCity);
+ 
+public class Receipt
+{
+    // The constructor normalizes the title; the mapper must not overwrite it afterwards.
+    public Receipt(int number, string title)
+    {
+        Number = number;
+        Title = title.Trim().ToUpperInvariant();
+    }
+ 
+    public int Number { get; }
+    public string Title { get; }
+    public string? Reference { get; init; }   // not a constructor parameter: mapped after construction
+}
+ 
+// Two constructors that are equally good for an Invoice: the mapper refuses to guess.
+public class Ticket
+{
+    public Ticket(int number) { Number = number; Origin = "number"; }
+    public Ticket(string reference) { Reference = reference; Origin = "reference"; }
+    public int Number { get; }
+    public string? Reference { get; }
+    public string Origin { get; }
 }

@@ -6,11 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.2.0] - 2027-01-10
-
+### Added
+- **`Transitio.Mapper`** - constructor-based mapping. Destinations without a parameterless constructor (positional
+  records, immutable classes) are built through a public constructor, chosen as the one with the most parameters that
+  can all be supplied (same-named source member ignoring case, flattening, `ForMember`/`ForCtorParam`, or the parameter
+  default); ties and unsatisfiable constructors fail with a clear error and in `AssertConfigurationIsValid()`.
+  Members a constructor binds are not assigned again. New `ConstructUsing(...)` and `ForCtorParam(name, ...)`.
+  Maps for types with a parameterless constructor are unchanged. See `docs/mapping-features.md`.
+  
 ### Fixed
 - **`Transitio.Mapper`** - `Map(source, destination)` with `SetIgnoreNullValues(true)` restored the destination's old value
-  over a `ForMember(..., MapFrom(...))` result whenever the same-named source member was null; the custom mapping now wins,
-  as it does when mapping to a new instance.
+  over a `ForMember(..., MapFrom(...))` result whenever the same-named source member was null; the custom mapping now wins, as it does when mapping to a new instance.
 
 ## [2.1.0] - 2026-12-31
  
