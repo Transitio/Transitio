@@ -114,6 +114,29 @@ public class TransitioMapper : IMapper
         return destination;
     }
  
+    // The configurations of one destination member in the order ApplyPropertyMaps applies them.
+    private IEnumerable<PropertyMap> PropertyMapsInApplicationOrder(TypeMap typeMap, string name, HashSet<TypeMap> visited)
+    {
+        if (!visited.Add(typeMap))
+            yield break;
+ 
+        foreach (var (baseSourceType, baseDestType) in typeMap.IncludedMaps)
+        {
+            if (!_typeMaps.TryGetValue((baseSourceType, baseDestType), out var baseTypeMap))
+                continue;
+ 
+            foreach (var map in PropertyMapsInApplicationOrder(baseTypeMap, name, visited))
+                yield return map;
+        }
+ 
+        if (typeMap.PropertyMaps.TryGetValue(name, out var own))
+            yield return own;
+ 
+        // Only the current include path guards against cycles: a base shared by two includes (a diamond) is
+        // applied once per path by ApplyPropertyMaps, so it is replayed once per path too.
+        visited.Remove(typeMap);
+    }
+ 
     private Dictionary<System.Reflection.PropertyInfo, object?> SnapshotValuesToPreserve(
         object source, object destination, Type sourceType, Type destType, TypeMap? typeMap)
     {
@@ -124,22 +147,40 @@ public class TransitioMapper : IMapper
             if (!destProp.CanWrite)
                 continue;
  
+            // Replay the maps in the order ApplyPropertyMaps applies them (included base maps first, the derived
+            // map last): the last one that resets the member (Ignore, failed Condition) or sets it (MapFrom) wins.
             var preserve = false;
-            PropertyMap? propertyMapForNull = null;
+            var hasCustomMapping = false;
+            var hasSubstitute = false;
  
-            if (typeMap != null && typeMap.PropertyMaps.TryGetValue(destProp.Name, out var propertyMap))
+            if (typeMap != null)
             {
-                propertyMapForNull = propertyMap;
-                if (propertyMap.Ignore)
-                    preserve = true;
-                else if (propertyMap.Condition != null && !propertyMap.Condition(source))
-                    preserve = true;
+                foreach (var map in PropertyMapsInApplicationOrder(typeMap, destProp.Name, new HashSet<TypeMap>()))
+                {
+                    if (map.Ignore || (map.Condition != null && !map.Condition(source)))
+                    {
+                        preserve = true;
+                        hasCustomMapping = false;
+                        continue;   // ApplyPropertyMaps resets the member and moves on: this map's NullSubstitute never runs
+                    }
+                    else if (map.CustomMapping != null || map.CustomMappingWithContext != null)
+                    {
+                        preserve = false;
+                        hasCustomMapping = true;
+                    }
+ 
+                    // A configured NullSubstitute handles a null source itself, so don't preserve over it
+                    // (a substitute applied after an earlier Ignore/failed Condition re-sets the member).
+                    if (map.NullSubstitute != null)
+                    {
+                        hasSubstitute = true;
+                        if (preserve && !hasCustomMapping && ReadSourceMember(source, destProp) == null)
+                            preserve = false;
+                    }
+                }
             }
  
-            // A configured NullSubstitute handles a null source itself, so don't preserve over it.
-            var hasSubstitute = propertyMapForNull?.NullSubstitute != null;
- 
-            if (!preserve && _ignoreNullValues && !hasSubstitute)
+            if (!preserve && _ignoreNullValues && !hasSubstitute && !hasCustomMapping)
             {
                 if (IsNullSourceMember(sourceType, destProp, source))
                     preserve = true;

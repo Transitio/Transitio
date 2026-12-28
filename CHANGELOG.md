@@ -5,7 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.2.0] - 2027-01-10
+
+### Fixed
+- **`Transitio.Mapper`** - `Map(source, destination)` with `SetIgnoreNullValues(true)` restored the destination's old value
+  over a `ForMember(..., MapFrom(...))` result whenever the same-named source member was null; the custom mapping now wins,
+  as it does when mapping to a new instance.
+
+## [2.1.0] - 2026-12-31
  
 ### Added
 - **`Transitio.Validation`** - conditional rules, collection rules and nested validators:
