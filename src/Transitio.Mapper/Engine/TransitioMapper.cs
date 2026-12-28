@@ -92,24 +92,37 @@ public class TransitioMapper : IMapper
  
         var context = new MappingContext { Mapper = this };
  
+        return (TDestination)MapIntoExisting(
+            source!, destination!, sourceType, destType, typeMap, context,
+            (s, d, c) => mapping.MapInto(s, d, c), bound: null);
+    }
+ 
+    // Maps onto an instance that already exists - supplied by the caller (Map(source, destination)) or just
+    // built by a constructor (constructor mapping). A member the mapping skips (Ignore, a failing Condition, a
+    // null source under SetIgnoreNullValues) keeps whatever it already holds; `bound` names members a
+    // constructor already filled, which are left alone entirely.
+    private object MapIntoExisting(
+        object source, object destination, Type sourceType, Type destType, TypeMap? typeMap,
+        MappingContext context, Action<object, object, MappingContext> mapInto, IReadOnlySet<string>? bound)
+    {
         // For an existing destination, skipping a property (Ignore / a failing Condition / a
         // null source value under SetIgnoreNullValues) means preserving whatever was already
-        // there — unlike the create-new path, there is no synthetic "type default" to fall back
+        // there - unlike the create-new path, there is no synthetic "type default" to fall back
         // to. Snapshot those pre-existing values before MapInto's blind assignment (and
         // ApplyPropertyMaps' SetDefaultPropertyValue) overwrite them, then restore afterward.
-        var preExisting = SnapshotValuesToPreserve(source!, destination!, sourceType, destType, typeMap);
+        var preExisting = SnapshotValuesToPreserve(source, destination, sourceType, destType, typeMap, bound);
  
-        mapping.MapInto(source!, destination!, context);
+        mapInto(source, destination, context);
  
         if (typeMap != null)
-            ApplyPropertyMaps(source!, destination!, typeMap, context);
+            ApplyPropertyMaps(source, destination, typeMap, context, bound);
  
         foreach (var (prop, value) in preExisting)
             prop.SetValue(destination, value);
  
         // Last, so the hook sees (and can still adjust) the final destination.
         if (typeMap != null)
-            MappingHooks.Run(_typeMaps, typeMap, before: false, source!, destination!, context);
+            MappingHooks.Run(_typeMaps, typeMap, before: false, source, destination, context);
  
         return destination;
     }
@@ -138,13 +151,16 @@ public class TransitioMapper : IMapper
     }
  
     private Dictionary<System.Reflection.PropertyInfo, object?> SnapshotValuesToPreserve(
-        object source, object destination, Type sourceType, Type destType, TypeMap? typeMap)
+        object source, object destination, Type sourceType, Type destType, TypeMap? typeMap, IReadOnlySet<string>? bound = null)
     {
         var snapshot = new Dictionary<System.Reflection.PropertyInfo, object?>();
  
         foreach (var destProp in destType.GetProperties())
         {
             if (!destProp.CanWrite)
+                continue;
+ 
+            if (bound != null && bound.Contains(destProp.Name))
                 continue;
  
             // Replay the maps in the order ApplyPropertyMaps applies them (included base maps first, the derived
@@ -196,7 +212,7 @@ public class TransitioMapper : IMapper
     private object MapCore(object source, Type sourceType, Type destType, MappingContext context)
     {
         // Cycle short-circuit: an object already mapped in this graph returns its result.
-        if (context.ObjectCache.TryGetValue(source, out var cached))
+        if (context.TryGetMapped(source, destType, out var cached))
             return cached;
  
         // ✅ Collection support
@@ -227,8 +243,19 @@ public class TransitioMapper : IMapper
             // ✅ Check if converter is configured - execute it instead of property mapping
             if (typeMap != null && TryExecuteConverter(src, sourceType, destType, typeMap, context, out var convertedResult))
             {
-                context.ObjectCache[src] = convertedResult!;
+                context.SetMapped(src, destType, convertedResult!);
                 return convertedResult!;
+            }
+ 
+            // A destination without a parameterless constructor (or with ConstructUsing) is built first; the
+            // members its constructor did not bind are then mapped as onto an existing instance.
+            if (mapping is IConstructingMapping constructing && constructing.UsesConstructor)
+            {
+                var created = constructing.Construct(src, context);
+                return MapIntoExisting(
+                    src, created, sourceType, destType, typeMap, context,
+                    constructing.MapRemaining,
+                    constructing.BoundMembers);
             }
  
             // ✅ fallback result from existing mapping
@@ -354,14 +381,14 @@ public class TransitioMapper : IMapper
  
  
     // ✅ NEW: Apply ForMember / Ignore / Condition (with Include support)
-    private void ApplyPropertyMaps(object source, object destination, TypeMap typeMap, MappingContext context)
+    private void ApplyPropertyMaps(object source, object destination, TypeMap typeMap, MappingContext context, IReadOnlySet<string>? bound = null)
     {
         // ✅ First apply included type mappings (base type mappings)
         foreach (var (baseSourceType, baseDestType) in typeMap.IncludedMaps)
         {
             if (_typeMaps.TryGetValue((baseSourceType, baseDestType), out var baseTypeMap))
             {
-                ApplyPropertyMaps(source, destination, baseTypeMap, context);
+                ApplyPropertyMaps(source, destination, baseTypeMap, context, bound);
             }
         }
  
@@ -371,6 +398,9 @@ public class TransitioMapper : IMapper
         foreach (var prop in destType.GetProperties())
         {
             if (!prop.CanWrite)
+                continue;
+ 
+            if (bound != null && bound.Contains(prop.Name))
                 continue;
  
             if (!typeMap.PropertyMaps.TryGetValue(prop.Name, out var map))

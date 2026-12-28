@@ -190,3 +190,69 @@ cfg.CreateMap<Order, OrderDto>(); // no ForMember needed
 - A `null` anywhere along the path leaves the destination at its default (or, with `Map(source, destination)`,
   at its existing value). Combine with `NullSubstitute` to give it a value.
 - `AssertConfigurationIsValid()` accepts flattened members. `ReverseMap()` does not un-flatten.
+
+## Constructor mapping – records and immutable types
+ 
+A destination without a public parameterless constructor (a positional record, a class with get-only
+properties set by its constructor) is built through its constructor. Nothing needs configuring in the common case:
+ 
+```csharp
+public record OrderDto(int Id, string CustomerName, IReadOnlyList<LineDto> Lines);
+ 
+cfg.CreateMap<Line, LineDto>();
+cfg.CreateMap<Order, OrderDto>();   // Id, CustomerName (or Customer.Name, flattened) and Lines feed the constructor
+```
+ 
+**Which constructor.** Among the public constructors, those whose every parameter can be supplied are candidates,
+and the one with the most parameters wins. If two tie, or none qualifies, mapping fails with an error that names the
+constructors and the unsatisfied parameters (and `AssertConfigurationIsValid()` reports the same). Types with a public
+parameterless constructor are not affected: they keep mapping exactly as before.
+ 
+**Where a parameter's value comes from**, first match wins:
+ 
+1. `ForCtorParam("name", o => ...)`, for a parameter that is not also a member (same options as `ForMember`).
+2. `ForMember(d => d.Name, ...)` for the member with the same name (ignoring case): `MapFrom`, `Ignore`
+   (passes the default), `Condition` (false passes the default) and `NullSubstitute` all apply.
+3. A source member with the same name, ignoring case (`name` matches `Name`), then the flattening convention.
+4. The parameter's declared default value.
+ 
+Nested objects and collections are mapped through their own maps (so a `List<Line>` can feed an
+`IReadOnlyList<LineDto>`, an array or a `HashSet<T>` parameter); a value that already fits is passed as is. A
+`null` for a non-nullable value type becomes `default`. A value that cannot be passed is an error that names the
+parameter and both types.
+ 
+**After construction**, a member the constructor bound is never assigned again (so a constructor that trims or
+validates its input keeps its result). Every other writable member - settable or `init`-only - is mapped as usual,
+including `ForMember`, `Condition`, `SetIgnoreNullValues` (a null keeps the member's initializer) and flattening.
+`BeforeMap` runs after construction (there is no instance earlier); `AfterMap` runs last.
+ 
+```csharp
+cfg.CreateMap<Order, Receipt>()
+   .ForCtorParam("title", o => o.MapFrom(s => $"Order {s.Id}"))          // a parameter with no matching member
+   .ConstructUsing(s => new Receipt(s.Id, "x"));                          // or build it yourself (see below)
+```
+ 
+`ConstructUsing(src => new Dest(...))` (also `(src, context) => ...`) supplies the instance instead. Nothing is then
+considered bound, so every writable member is mapped onto it as usual. Use it to choose between equally good
+constructors, to pass values the mapper cannot find, or for types with a parameterless constructor you want to
+bypass.
+ 
+Notes and limits:
+ 
+- A loop in the object graph that passes through constructor parameters cannot be built (the destination does not
+  exist while its arguments are mapped): mapping throws an `InvalidOperationException` that suggests making one side
+  a settable property, or `ConstructUsing` with the back-reference set in `AfterMap`. Loops through settable members
+  still work.
+- `Map(source, destination)` never constructs anything. It maps onto the instance you pass exactly as before.
+- Only public constructors are considered; resolve dependencies yourself inside `ConstructUsing`.
+- Constructor mapping applies only where `new T()` cannot work: a class with no parameterless constructor (a non-public
+  one counts, so such types map as before). `ForCtorParam` on a type that has one is refused, because it would have no
+  effect; use `ForMember`, or `ConstructUsing` to build it through a constructor. `ConstructUsing` is refused for value
+  types (structs are created with their default value).
+- A constructor argument taken from a source member is matched by the member's *declared* type, as for settable members
+  (a `Dog` held in an `Animal` property uses the `Animal` map). With several `Include`s, the last one that configures
+  a parameter wins; an entry that configures nothing does not hide an included one.
+  The winning entry replaces the others for that parameter instead of merging with them, unlike settable members:
+  a derived `Condition` (or `NullSubstitute`) on a constructor parameter hides an included `MapFrom` for it.
+- `ConvertUsing` and `Using` still replace the whole mapping. `ReverseMap()` plans the reverse direction by the same rules.
+- `AssertConfigurationIsValid()` resolves the constructor, treats the members it binds as mapped, and does not require read-only members (which only a constructor can fill) to have a source member.
