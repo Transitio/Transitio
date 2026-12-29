@@ -29,9 +29,28 @@ internal sealed class RuleBuilder<T, TProperty> : IRuleBuilder<T, TProperty>
         return this;
     }
  
-    internal IRuleBuilder<T, TProperty> AddChildValidator(Func<T, TProperty, IValidator> childValidator)
+    internal IRuleBuilder<T, TProperty> AddAsyncComponent(
+        Func<T, TProperty, CancellationToken, Task<bool>> predicate,
+        Func<string, TProperty, string> messageFactory,
+        string? errorCode = null)
     {
-        var component = new RuleComponent<T, TProperty> { ChildValidator = childValidator };
+        var component = new RuleComponent<T, TProperty>
+        {
+            AsyncPredicate = predicate,
+            MessageFactory = messageFactory,
+            ErrorCode = errorCode,
+        };
+ 
+        _rule.Components.Add(component);
+        _last = component;
+        return this;
+    }
+ 
+    internal IRuleBuilder<T, TProperty> AddChildValidator(
+        Func<T, TProperty, IValidator> childValidator,
+        Func<T, TProperty, CancellationToken, Task<ValidationResult>?>? childValidatorAsync = null)
+    {
+        var component = new RuleComponent<T, TProperty> { ChildValidator = childValidator, ChildValidatorAsync = childValidatorAsync };
         _rule.Components.Add(component);
         _last = component;
         return this;
@@ -85,4 +104,11 @@ internal static class RuleBuilderInternalExtensions
         Func<string, TProperty, string> messageFactory,
         string? errorCode = null)
         => ((RuleBuilder<T, TProperty>)builder).AddComponent(predicate, messageFactory, errorCode);
+ 
+    internal static IRuleBuilder<T, TProperty> AddAsyncComponent<T, TProperty>(
+        this IRuleBuilder<T, TProperty> builder,
+        Func<T, TProperty, CancellationToken, Task<bool>> predicate,
+        Func<string, TProperty, string> messageFactory,
+        string? errorCode = null)
+        => ((RuleBuilder<T, TProperty>)builder).AddAsyncComponent(predicate, messageFactory, errorCode);
 }

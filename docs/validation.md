@@ -196,7 +196,56 @@ var validator = provider.GetRequiredService<IValidator<Customer>>();
 The default lifetime is `Singleton` (validators are stateless); pass a `ServiceLifetime` to
 override it. Validators that need constructor dependencies should be registered manually.
  
+## Asynchronous rules: `MustAsync` and `ValidateAsync`
+ 
+A check that needs I/O (a uniqueness lookup, a remote call) is declared with `MustAsync` and run with
+`ValidateAsync`:
+ 
+```csharp
+public class SignupValidator : AbstractValidator<Signup>
+{
+    public SignupValidator(IUserStore users)
+    {
+        RuleFor(s => s.Email)
+            .Cascade(CascadeMode.StopOnFirstFailure)
+            .NotEmpty()
+            .MustAsync(async (email, ct) => !await users.EmailExistsAsync(email!, ct))
+            .WithMessage("That e-mail is already registered");
+ 
+        // the overload with the parent instance
+        RuleFor(s => s.Handle).MustAsync((s, handle, ct) => users.IsHandleFreeAsync(s.Tenant, handle, ct));
+    }
+}
+ 
+var result = await validator.ValidateAsync(signup, cancellationToken);
+await validator.ValidateAndThrowAsync(signup, cancellationToken);   // throws ValidationException
+```
+ 
+- `ValidateAsync` gives the same results as `Validate` for every other rule kind: same failure order, `Cascade`,
+  `When`/`Unless`, `RuleForEach` (`Tags[1]`), and `SetValidator` (children are validated with `ValidateAsync`, so
+  they may contain async rules too). Rules run one after another, in declaration order, never in parallel, so a
+  scoped `DbContext` is safe to use inside a predicate.
+- `MustAsync` takes the same `WithMessage`/`WithErrorCode` as `Must`; the default error code is `MustAsync`.
+- **Calling the synchronous `Validate` (or `ValidateAndThrow`) on a validator that has an async rule throws an
+  `InvalidOperationException`** that names the property, before any rule runs. It never blocks on the task and
+  never skips the rule silently. A validator without async rules supports both calls.
+  The up-front check covers the validator's own rules. An async rule inside a child validator reached through
+  `SetValidator` is only found when that child is actually validated, so the exception is thrown at that point (and not at
+  all when the child property is `null`). Use `ValidateAsync` for any validator tree that contains async rules.
+- The `CancellationToken` is passed to every `MustAsync` predicate and checked between rules. Cancellation
+  surfaces as `OperationCanceledException`; an exception thrown by a predicate propagates unchanged.
+- A `null` instance (or a wrong type through the non-generic `IValidator`) throws immediately, not through the task.
+- `IValidator` and `IValidator<T>` gained `ValidateAsync` as *default interface methods* that call the synchronous
+  `Validate`, so existing hand-written validators and decorators keep compiling. A decorator should override
+  `ValidateAsync` too if the inner validator may have async rules (otherwise its default calls the inner sync `Validate`).
+  Override both overloads, `ValidateAsync(T, ...)` and `ValidateAsync(object, ...)`: a call through the non-generic
+  `IValidator` reaches only the latter. (`IValidator<T>` deliberately does not route the object overload to the typed one:
+  a class implementing `IValidator<A>` and `IValidator<B>` would then have no most specific implementation.)
+- Conditions (`When`/`Unless`) stay synchronous; they run before any async predicate.
+- Cyclic graphs still terminate, including across `await`s.
+  Background work you start from inside a rule and that re-validates the same instance *while the outer call is still
+  running* is treated as part of that call (a cycle); once the outer call has finished it is an independent validation.
+ 
 ## Not in this version
  
-The following are planned for a later release: asynchronous validators, severity levels, rule sets,
-and message localization.
+The following are planned for a later release: severity levels, rule sets, asynchronous `When` conditions, and message localization.

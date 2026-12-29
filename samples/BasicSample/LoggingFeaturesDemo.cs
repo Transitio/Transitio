@@ -67,7 +67,17 @@ public sealed class LoggingValidatorDecorator<T> : IValidator<T>
         return result;
     }
 
+    public async Task<ValidationResult> ValidateAsync(T instance, CancellationToken cancellationToken = default)
+    {
+        var result = await _inner.ValidateAsync(instance, cancellationToken);
+        if (!result.IsValid)
+            _logger.LogWarning("Validation failed for {Type}: {Errors}", typeof(T).Name, result);
+        return result;
+    }
+ 
     ValidationResult IValidator.Validate(object instance) => Validate((T)instance);
+    Task<ValidationResult> IValidator.ValidateAsync(object instance, CancellationToken cancellationToken)
+        => ValidateAsync((T)instance, cancellationToken);
 }
 
 // The Mapper recipe from docs/logging.md: a manual decorator around IMapper, logging (and

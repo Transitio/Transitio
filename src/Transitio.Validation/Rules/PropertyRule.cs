@@ -5,14 +5,23 @@ namespace Transitio.Validation;
 /// <summary>A single configured validator attached to a property.</summary>
 internal sealed class RuleComponent<T, TProperty>
 {
-    /// <summary>The value check. <c>null</c> for a child-validator component (see <see cref="ChildValidator"/>).</summary>
+    /// <summary>The value check. <c>null</c> for a child-validator or async component.</summary>
     public Func<T, TProperty, bool>? Predicate { get; init; }
+ 
+    /// <summary>The asynchronous value check (<c>MustAsync</c>). Only runs through <c>ValidateAsync</c>.</summary>
+    public Func<T, TProperty, CancellationToken, Task<bool>>? AsyncPredicate { get; init; }
  
     /// <summary>
     /// When set, this component delegates to another validator (<c>SetValidator</c>) and reports that
     /// validator's failures, with property names prefixed by the parent's.
     /// </summary>
     public Func<T, TProperty, IValidator>? ChildValidator { get; init; }
+ 
+    /// <summary>
+    /// The asynchronous counterpart of <see cref="ChildValidator"/>, typed against the child's own
+    /// <c>ValidateAsync(TChild)</c>, so a decorator that overrides only the typed overload is still run asynchronously.
+    /// </summary>
+    public Func<T, TProperty, CancellationToken, Task<ValidationResult>?>? ChildValidatorAsync { get; init; }
  
     /// <summary>
     /// Builds the failure message from (propertyName, value). Mutable so
@@ -27,6 +36,11 @@ internal sealed class RuleComponent<T, TProperty>
 internal interface IPropertyRule<in T>
 {
     IEnumerable<ValidationFailure> Validate(T instance);
+ 
+    /// <summary>The property name when this rule has an asynchronous component (so it needs <c>ValidateAsync</c>), otherwise <c>null</c>.</summary>
+    string? AsyncPropertyName { get; }
+ 
+    ValueTask ValidateAsync(T instance, List<ValidationFailure> failures, CancellationToken cancellationToken);
 }
  
 internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
@@ -52,6 +66,8 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
         => new(ExpressionHelper.GetMemberName(expression), expression.Compile());
  
     public string PropertyName { get; }
+ 
+    public string? AsyncPropertyName => Components.Exists(c => c.AsyncPredicate != null) ? PropertyName : null;
  
     public List<RuleComponent<T, TProperty>> Components { get; } = new();
  
@@ -124,6 +140,9 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
                 continue;
             }
  
+            if (component.AsyncPredicate != null)
+                throw new InvalidOperationException($"The rule for '{PropertyName}' is asynchronous (MustAsync); call ValidateAsync instead.");
+ 
             if (!component.Predicate!(instance, value))
             {
                 yield return new ValidationFailure(
@@ -134,6 +153,103 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
  
                 if (Mode == CascadeMode.StopOnFirstFailure)
                     yield break;
+            }
+        }
+    }
+ 
+    public async ValueTask ValidateAsync(T instance, List<ValidationFailure> failures, CancellationToken cancellationToken)
+    {
+        foreach (var condition in Conditions)
+        {
+            if (!condition(instance))
+                return;
+        }
+ 
+        if (_accessor != null)
+        {
+            await ValidateValueAsync(instance, PropertyName, PropertyName, _accessor(instance), failures, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+ 
+        var items = _collectionAccessor!(instance);
+        if (items == null)
+            return;
+ 
+        var index = 0;
+        foreach (var item in items)
+        {
+            await ValidateValueAsync(instance, $"{PropertyName}[{index}]", PropertyName, item, failures, cancellationToken).ConfigureAwait(false);
+            index++;
+        }
+    }
+ 
+    // Mirrors ValidateValue (same order, same cascade handling); the parity tests keep the two in step.
+    private async ValueTask ValidateValueAsync(
+        T instance, string name, string displayName, TProperty value, List<ValidationFailure> failures, CancellationToken cancellationToken)
+    {
+        foreach (var component in Components)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+ 
+            if (component.ChildValidator != null)
+            {
+                if (value is null)
+                    continue;
+ 
+                ValidationResult result;
+                if (component.ChildValidatorAsync != null)
+                {
+                    var pending = component.ChildValidatorAsync(instance, value, cancellationToken)
+                        ?? throw new InvalidOperationException(
+                            $"The validator supplied to SetValidator for '{name}' was null.");
+                    result = await pending.ConfigureAwait(false);
+                }
+                else
+                {
+                    var child = component.ChildValidator(instance, value)
+                        ?? throw new InvalidOperationException(
+                            $"The validator supplied to SetValidator for '{name}' was null.");
+ 
+                    result = await child.ValidateAsync(value, cancellationToken).ConfigureAwait(false);
+                }
+ 
+                foreach (var failure in result.Errors)
+                {
+                    failures.Add(new ValidationFailure(
+                        failure.PropertyName.Length == 0 ? name : $"{name}.{failure.PropertyName}",
+                        failure.ErrorMessage,
+                        failure.AttemptedValue,
+                        failure.ErrorCode));
+                }
+ 
+                if (result.Errors.Count > 0 && Mode == CascadeMode.StopOnFirstFailure)
+                    return;
+                continue;
+            }
+ 
+            bool passed;
+            if (component.AsyncPredicate != null)
+            {
+                var task = component.AsyncPredicate(instance, value, cancellationToken)
+                    ?? throw new InvalidOperationException(
+                        $"The asynchronous predicate for '{PropertyName}' returned a null task.");
+                passed = await task.ConfigureAwait(false);
+            }
+            else
+            {
+                passed = component.Predicate!(instance, value);
+            }
+ 
+            if (!passed)
+            {
+                failures.Add(new ValidationFailure(
+                    name,
+                    component.MessageFactory(displayName, value),
+                    value,
+                    component.ErrorCode));
+ 
+                if (Mode == CascadeMode.StopOnFirstFailure)
+                    return;
             }
         }
     }
