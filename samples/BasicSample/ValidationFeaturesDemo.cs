@@ -200,6 +200,7 @@ public static class ValidationFeaturesDemo
             Console.WriteLine($"  - {failure.PropertyName}: {failure.ErrorMessage}");
  
         RunAsyncValidationDemo().GetAwaiter().GetResult();
+        RunWhenAsyncDemo().GetAwaiter().GetResult();
     }
  
     // MustAsync: checks that need I/O (here a pretend user store) run through ValidateAsync. Rules still run in
@@ -247,8 +248,43 @@ public static class ValidationFeaturesDemo
             Console.WriteLine($"ValidateAndThrowAsync -> ValidationException with {ex.Errors.Count} errors");
         }
     }
+
+    // WhenAsync/UnlessAsync: a condition that needs I/O. Here a known user (found in the store) needs no invite code.
+    static async Task RunWhenAsyncDemo()
+    {
+        Console.WriteLine();
+        Console.WriteLine("--- Async conditions (UnlessAsync / WhenAsync) ---");
+ 
+        var validator = new InviteValidator(new FakeUserStore("ada@example.com"));
+ 
+        var known = await validator.ValidateAsync(new Invite { Email = "ada@example.com" });
+        Console.WriteLine($"Known user without a code -> IsValid: {known.IsValid} (the rule was skipped)");
+ 
+        var stranger = await validator.ValidateAsync(new Invite { Email = "grace@example.com" });
+        Console.WriteLine($"Unknown user without a code -> {string.Join("; ", stranger.Errors.Select(e => e.ErrorMessage))}");
+ 
+        try
+        {
+            validator.Validate(new Invite { Email = "grace@example.com" });
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.WriteLine($"Sync Validate -> {ex.Message}");
+        }
+    }
+}
+
+public class Invite
+{
+    public string? Email { get; set; }
+    public string? Code { get; set; }
 }
  
+public class InviteValidator : AbstractValidator<Invite>
+{
+    public InviteValidator(FakeUserStore users)
+        => RuleFor(i => i.Code).NotEmpty().UnlessAsync(async (i, ct) => await users.EmailExistsAsync(i.Email!, ct));
+}
 public class Signup
 {
     public string? Email { get; set; }

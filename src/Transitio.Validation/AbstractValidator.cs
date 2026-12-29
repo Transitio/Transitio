@@ -22,7 +22,7 @@ namespace Transitio.Validation;
 public abstract class AbstractValidator<T> : IValidator<T>
 {
     private readonly List<IPropertyRule<T>> _rules = new();
-    private readonly List<Func<T, bool>> _activeConditions = new();
+    private readonly List<RuleCondition<T>> _activeConditions = new();
  
     /// <summary>Begins a rule chain for the property selected by <paramref name="expression"/>.</summary>
     protected IRuleBuilder<T, TProperty> RuleFor<TProperty>(Expression<Func<T, TProperty>> expression)
@@ -55,6 +55,46 @@ public abstract class AbstractValidator<T> : IValidator<T>
         if (condition == null) throw new ArgumentNullException(nameof(condition));
         if (rules == null) throw new ArgumentNullException(nameof(rules));
  
+        WithCondition(RuleCondition<T>.FromSync(condition), rules);
+    }
+ 
+    /// <summary>
+    /// Like <see cref="When"/>, with an asynchronous condition. The rules inside only run through
+    /// <c>ValidateAsync</c> (the synchronous <c>Validate</c> throws <see cref="InvalidOperationException"/> naming the
+    /// first affected property). Block conditions are evaluated before any condition written on the rule itself.
+    /// </summary>
+    protected void WhenAsync(Func<T, CancellationToken, Task<bool>> condition, Action rules)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        if (rules == null) throw new ArgumentNullException(nameof(rules));
+ 
+        WithCondition(RuleCondition<T>.FromAsync(condition), rules);
+    }
+ 
+    /// <summary><see cref="WhenAsync(Func{T,CancellationToken,Task{bool}},Action)"/> without a cancellation token.</summary>
+    protected void WhenAsync(Func<T, Task<bool>> condition, Action rules)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        WhenAsync((instance, _) => condition(instance), rules);
+    }
+ 
+    /// <summary>The inverse of <see cref="WhenAsync(Func{T,CancellationToken,Task{bool}},Action)"/>: the rules run only when the condition is <c>false</c>.</summary>
+    protected void UnlessAsync(Func<T, CancellationToken, Task<bool>> condition, Action rules)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        if (rules == null) throw new ArgumentNullException(nameof(rules));
+        WithCondition(RuleCondition<T>.FromAsync(RuleCondition<T>.Negate(condition), "UnlessAsync"), rules);
+    }
+ 
+    /// <summary><see cref="UnlessAsync(Func{T,CancellationToken,Task{bool}},Action)"/> without a cancellation token.</summary>
+    protected void UnlessAsync(Func<T, Task<bool>> condition, Action rules)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        UnlessAsync((instance, _) => condition(instance), rules);
+    }
+ 
+    private void WithCondition(RuleCondition<T> condition, Action rules)
+    {
         _activeConditions.Add(condition);
         try { rules(); }
         finally { _activeConditions.RemoveAt(_activeConditions.Count - 1); }
@@ -86,7 +126,7 @@ public abstract class AbstractValidator<T> : IValidator<T>
         {
             if (rule.AsyncPropertyName is { } asyncProperty)
                 throw new InvalidOperationException(
-                    $"The rule for '{asyncProperty}' is asynchronous (MustAsync); call ValidateAsync instead of Validate.");
+                    $"The rule for '{asyncProperty}' is asynchronous ({rule.AsyncFeature}); call ValidateAsync instead of Validate.");
         }
  
         // Cyclic graph (a -> b -> a) reached through SetValidator: this validator is already validating

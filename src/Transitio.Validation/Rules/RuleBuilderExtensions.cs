@@ -30,6 +30,45 @@ public static class RuleBuilderExtensions
     }
  
     /// <summary>
+    /// Like <see cref="When{T,TProperty}"/>, with an asynchronous condition (for example a lookup). Only runs through
+    /// <c>ValidateAsync</c>: the synchronous <c>Validate</c> throws <see cref="InvalidOperationException"/> naming the
+    /// property. Conditions on one rule are evaluated in the order written and stop at the first one that is
+    /// <c>false</c>. The token passed to <c>ValidateAsync</c> reaches the condition.
+    /// </summary>
+    public static IRuleBuilder<T, TProperty> WhenAsync<T, TProperty>(
+        this IRuleBuilder<T, TProperty> builder, Func<T, CancellationToken, Task<bool>> condition)
+    {
+        if (builder == null) throw new ArgumentNullException(nameof(builder));
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        return ((RuleBuilder<T, TProperty>)builder).AddAsyncCondition(condition);
+    }
+ 
+    /// <summary><see cref="WhenAsync{T,TProperty}(IRuleBuilder{T,TProperty},Func{T,CancellationToken,Task{bool}})"/> without a cancellation token.</summary>
+    public static IRuleBuilder<T, TProperty> WhenAsync<T, TProperty>(
+        this IRuleBuilder<T, TProperty> builder, Func<T, Task<bool>> condition)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        return builder.WhenAsync((instance, _) => condition(instance));
+    }
+ 
+    /// <summary>The inverse of <see cref="WhenAsync{T,TProperty}(IRuleBuilder{T,TProperty},Func{T,CancellationToken,Task{bool}})"/>: the rule runs only when the condition is <c>false</c>.</summary>
+    public static IRuleBuilder<T, TProperty> UnlessAsync<T, TProperty>(
+        this IRuleBuilder<T, TProperty> builder, Func<T, CancellationToken, Task<bool>> condition)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        if (builder == null) throw new ArgumentNullException(nameof(builder));
+        return ((RuleBuilder<T, TProperty>)builder).AddAsyncCondition(RuleCondition<T>.Negate(condition), "UnlessAsync");
+    }
+ 
+    /// <summary><see cref="UnlessAsync{T,TProperty}(IRuleBuilder{T,TProperty},Func{T,CancellationToken,Task{bool}})"/> without a cancellation token.</summary>
+    public static IRuleBuilder<T, TProperty> UnlessAsync<T, TProperty>(
+        this IRuleBuilder<T, TProperty> builder, Func<T, Task<bool>> condition)
+    {
+        if (condition == null) throw new ArgumentNullException(nameof(condition));
+        return builder.UnlessAsync((instance, _) => condition(instance));
+    }
+ 
+    /// <summary>
     /// Validates the property with another validator. Its failures are reported with the property name
     /// prefixed (<c>Address.City</c>, or <c>Lines[0].Quantity</c> under <c>RuleForEach</c>); messages and
     /// codes are kept as the child produced them, so <c>WithMessage</c>/<c>WithErrorCode</c> cannot follow

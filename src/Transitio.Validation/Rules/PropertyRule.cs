@@ -2,6 +2,31 @@ using System.Linq.Expressions;
  
 namespace Transitio.Validation;
  
+/// <summary>A <c>When</c>/<c>Unless</c> condition: synchronous, or asynchronous (<c>WhenAsync</c>/<c>UnlessAsync</c>).</summary>
+internal sealed class RuleCondition<T>
+{
+    public Func<T, bool>? Sync { get; init; }
+    public Func<T, CancellationToken, Task<bool>>? Async { get; init; }
+ 
+    /// <summary>The method the user wrote (<c>WhenAsync</c> or <c>UnlessAsync</c>), for error messages.</summary>
+    public string? AsyncName { get; init; }
+ 
+    public static RuleCondition<T> FromSync(Func<T, bool> condition) => new() { Sync = condition };
+ 
+    public static RuleCondition<T> FromAsync(Func<T, CancellationToken, Task<bool>> condition, string name = "WhenAsync")
+        => new() { Async = condition, AsyncName = name };
+ 
+    /// <summary>The inverse of an asynchronous condition. A null task is passed on so it is reported like any other.</summary>
+    public static Func<T, CancellationToken, Task<bool>> Negate(Func<T, CancellationToken, Task<bool>> condition)
+        => (instance, ct) =>
+        {
+            var task = condition(instance, ct);
+            return task == null ? null! : Invert(task);
+        };
+ 
+    private static async Task<bool> Invert(Task<bool> task) => !await task.ConfigureAwait(false);
+}
+ 
 /// <summary>A single configured validator attached to a property.</summary>
 internal sealed class RuleComponent<T, TProperty>
 {
@@ -40,6 +65,9 @@ internal interface IPropertyRule<in T>
     /// <summary>The property name when this rule has an asynchronous component (so it needs <c>ValidateAsync</c>), otherwise <c>null</c>.</summary>
     string? AsyncPropertyName { get; }
  
+    /// <summary>What makes the rule asynchronous (<c>MustAsync</c> or <c>WhenAsync</c>), for the error message; <c>null</c> when it is not.</summary>
+    string? AsyncFeature { get; }
+ 
     ValueTask ValidateAsync(T instance, List<ValidationFailure> failures, CancellationToken cancellationToken);
 }
  
@@ -67,7 +95,11 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
  
     public string PropertyName { get; }
  
-    public string? AsyncPropertyName => Components.Exists(c => c.AsyncPredicate != null) ? PropertyName : null;
+    public string? AsyncFeature =>
+        Components.Exists(c => c.AsyncPredicate != null) ? "MustAsync"
+        : Conditions.Find(c => c.Async != null)?.AsyncName;
+ 
+    public string? AsyncPropertyName => AsyncFeature != null ? PropertyName : null;
  
     public List<RuleComponent<T, TProperty>> Components { get; } = new();
  
@@ -75,7 +107,7 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
     /// Conditions (<c>When</c>/<c>Unless</c>) that must all hold, evaluated against the parent
     /// instance before the property is even read, for the rule to run at all.
     /// </summary>
-    public List<Func<T, bool>> Conditions { get; } = new();
+    public List<RuleCondition<T>> Conditions { get; } = new();
  
     /// <summary>Cascade behavior for this property's validators. Checked per-component, so it applies wherever <c>.Cascade(...)</c> appears in the chain.</summary>
     public CascadeMode Mode { get; set; } = CascadeMode.Continue;
@@ -84,7 +116,10 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
     {
         foreach (var condition in Conditions)
         {
-            if (!condition(instance))
+            if (condition.Async != null)
+                throw new InvalidOperationException($"The rule for '{PropertyName}' is asynchronous ({condition.AsyncName}); call ValidateAsync instead.");
+ 
+            if (!condition.Sync!(instance))
                 yield break;
         }
  
@@ -161,7 +196,20 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
     {
         foreach (var condition in Conditions)
         {
-            if (!condition(instance))
+            bool holds;
+            if (condition.Sync != null)
+            {
+                holds = condition.Sync(instance);
+            }
+            else
+            {
+                var task = condition.Async!(instance, cancellationToken)
+                    ?? throw new InvalidOperationException(
+                        $"The asynchronous condition ({condition.AsyncName}) for '{PropertyName}' returned a null task.");
+                holds = await task.ConfigureAwait(false);
+            }
+ 
+            if (!holds)
                 return;
         }
  
@@ -254,3 +302,4 @@ internal sealed class PropertyRule<T, TProperty> : IPropertyRule<T>
         }
     }
 }
+ 

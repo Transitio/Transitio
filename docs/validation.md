@@ -241,11 +241,38 @@ await validator.ValidateAndThrowAsync(signup, cancellationToken);   // throws Va
   Override both overloads, `ValidateAsync(T, ...)` and `ValidateAsync(object, ...)`: a call through the non-generic
   `IValidator` reaches only the latter. (`IValidator<T>` deliberately does not route the object overload to the typed one:
   a class implementing `IValidator<A>` and `IValidator<B>` would then have no most specific implementation.)
-- Conditions (`When`/`Unless`) stay synchronous; they run before any async predicate.
+- Conditions (`When`/`Unless`) are synchronous; for a condition that needs I/O use `WhenAsync`/`UnlessAsync` (below).
 - Cyclic graphs still terminate, including across `await`s.
   Background work you start from inside a rule and that re-validates the same instance *while the outer call is still
   running* is treated as part of that call (a cycle); once the outer call has finished it is an independent validation.
  
+### Asynchronous conditions – `WhenAsync` / `UnlessAsync`
+ 
+A condition that needs I/O (a lookup) can be asynchronous. It works like `When`/`Unless` and, like `MustAsync`, only
+runs through `ValidateAsync`.
+ 
+```csharp
+RuleFor(i => i.Code).NotEmpty()
+    .UnlessAsync(async (i, ct) => await users.ExistsAsync(i.Email, ct));   // known users need no code
+ 
+WhenAsync(async (i, ct) => await accounts.IsActiveAsync(i.AccountId, ct), () =>   // block form, nestable
+{
+    RuleFor(i => i.Plan).NotEmpty();
+    RuleFor(i => i.Seats).GreaterThan(0);
+});
+```
+ 
+- Overloads with and without a `CancellationToken` exist for the chain and the block forms; the token passed to
+  `ValidateAsync` reaches the condition.
+- Same meaning as `When`: the condition governs the whole rule chain, is evaluated against the parent instance
+  **before the property is read**, and runs once per rule (not per element under `RuleForEach`).
+- Sync and async conditions may be mixed. They are evaluated in the order written (block conditions, outermost first,
+  then the ones on the rule) and stop at the first one that is `false`, so a cheap `When(...)` written before a
+  `WhenAsync(...)` avoids the lookup.
+- The synchronous `Validate` throws `InvalidOperationException` naming the property and the async feature (`WhenAsync`, `UnlessAsync` or `MustAsync`); it never blocks
+  on the task. An exception thrown by a condition propagates unchanged; cancellation surfaces as
+  `OperationCanceledException`.
+ 
 ## Not in this version
  
-The following are planned for a later release: severity levels, rule sets, asynchronous `When` conditions, and message localization.
+The following are planned for a later release: severity levels, rule sets, and message localization.
