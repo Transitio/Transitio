@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] - 2027-01-10
 ### Added
+- **`Transitio.Mapper`** - `ProjectTo<TDestination>(mapper)` on `IQueryable`: translates a configured map into a
+  `Select` expression a query provider (EF Core) can run, so only the mapped columns are read. Supports same-named
+  members, flattening, nested objects, collections, `Ignore`, `Include`, `ReverseMap` and record constructors. Delegate-only
+  features (`MapFrom(Func)`, `Condition`, `NullSubstitute`, hooks, `ConvertUsing`, `Using`, `ConstructUsing`) and
+  self-referencing maps are refused with an error naming the member. New `MapFromExpression(s => ...)` for projectable
+  custom members, and `IProjectionMapper.GetProjection<TSource, TDestination>()`. Verified against EF Core (SQLite) in the integration tests. See `docs/mapping-features.md`.
 - **`Transitio.Mapper`** - constructor-based mapping. Destinations without a parameterless constructor (positional
   records, immutable classes) are built through a public constructor, chosen as the one with the most parameters that
   can all be supplied (same-named source member ignoring case, flattening, `ForMember`/`ForCtorParam`, or the parameter

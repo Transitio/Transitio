@@ -6,7 +6,7 @@ using System.Linq;
  
 namespace Transitio.Mapper;
  
-public class TransitioMapper : IMapper
+public class TransitioMapper : IMapper, IProjectionMapper
 {
     private readonly List<IMappingDefinition> _mappings;
  
@@ -34,6 +34,25 @@ public class TransitioMapper : IMapper
         _ignoreNullValues = ignoreNullValues;
         _converterFactory = converterFactory;
     }
+ 
+    private readonly ConcurrentDictionary<(Type, Type), System.Linq.Expressions.LambdaExpression> _projections = new();
+ 
+    /// <inheritdoc />
+    public System.Linq.Expressions.LambdaExpression GetProjection(Type sourceType, Type destinationType)
+    {
+        if (sourceType == null)
+            throw new ArgumentNullException(nameof(sourceType));
+        if (destinationType == null)
+            throw new ArgumentNullException(nameof(destinationType));
+ 
+        return _projections.GetOrAdd(
+            (sourceType, destinationType),
+            key => new ProjectionBuilder(_mappings, _typeMaps).Build(key.Item1, key.Item2));
+    }
+ 
+    /// <inheritdoc />
+    public System.Linq.Expressions.Expression<Func<TSource, TDestination>> GetProjection<TSource, TDestination>()
+        => (System.Linq.Expressions.Expression<Func<TSource, TDestination>>)GetProjection(typeof(TSource), typeof(TDestination));
  
     public TDestination Map<TDestination>(object source)
     {

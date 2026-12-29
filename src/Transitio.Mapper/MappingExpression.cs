@@ -8,7 +8,7 @@ using System.Reflection;
  
 namespace Transitio.Mapper;
  
-public partial class MappingExpression<TSource, TDestination> : IMappingDefinition
+public partial class MappingExpression<TSource, TDestination> : IMappingDefinition, IProjectableMapping
 {
     private Func<TSource, TDestination>? _compiledFunc;
     private Func<TSource, TDestination>? _customFunc;
@@ -34,6 +34,8 @@ public partial class MappingExpression<TSource, TDestination> : IMappingDefiniti
         _typeMaps = typeMaps;
         _allMappings = mappings;
     }
+ 
+    bool IProjectableMapping.UsesCustomFunction => _customFunc != null;
  
     // ✅ Custom mapping
     public MappingExpression<TSource, TDestination> Using(Func<TSource, TDestination> func)

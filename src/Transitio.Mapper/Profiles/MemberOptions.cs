@@ -1,6 +1,6 @@
 using System;
 using Transitio.Mapper;
-
+ 
 /// <summary>
 /// Configuration options for mapping individual members within a ForMember call.
 /// Supports property-level mapping customization including custom mapping functions,
@@ -9,12 +9,12 @@ using Transitio.Mapper;
 public class MemberOptions<TSource>
 {
     private readonly PropertyMap _propertyMap;
-
+ 
     public MemberOptions(PropertyMap propertyMap)
     {
         _propertyMap = propertyMap;
     }
-
+ 
     /// <summary>
     /// Specifies a custom mapping function for this property.
     /// Legacy overload for backward compatibility - source value only.
@@ -24,8 +24,27 @@ public class MemberOptions<TSource>
     {
         _propertyMap.CustomMapping = src => mapFunc((TSource)src);
         _propertyMap.CustomMappingWithContext = null;  // Clear context-aware version
+        _propertyMap.ProjectionExpression = null;
     }
-
+ 
+    /// <summary>
+    /// Like <c>MapFrom</c>, but takes an expression tree, so the same definition drives both <c>Map</c> (it is
+    /// compiled and used as the custom mapping) and <c>ProjectTo</c> (it is inlined into the query). It is a separate
+    /// method because a delegate cannot be translated by a query provider, and an expression overload named
+    /// <c>MapFrom</c> would break existing lambdas that use <c>?.</c>. Keep the expression to what the query
+    /// provider can translate.
+    /// </summary>
+    public void MapFromExpression<TMember>(System.Linq.Expressions.Expression<Func<TSource, TMember>> expression)
+    {
+        if (expression == null)
+            throw new ArgumentNullException(nameof(expression));
+ 
+        var compiled = expression.Compile();
+        _propertyMap.CustomMapping = src => compiled((TSource)src)!;
+        _propertyMap.CustomMappingWithContext = null;
+        _propertyMap.ProjectionExpression = expression;
+    }
+ 
     /// <summary>
     /// Specifies a custom mapping function for this property with access to the mapping context.
     /// Allows recursive mapping and access to the mapper instance.
@@ -35,8 +54,9 @@ public class MemberOptions<TSource>
     {
         _propertyMap.CustomMappingWithContext = (src, ctx) => mapFunc((TSource)src, ctx);
         _propertyMap.CustomMapping = null;  // Clear simple version
+        _propertyMap.ProjectionExpression = null;
     }
-
+ 
     /// <summary>
     /// Marks this property to be ignored during mapping.
     /// The property will retain its default value.
@@ -45,7 +65,7 @@ public class MemberOptions<TSource>
     {
         _propertyMap.Ignore = true;
     }
-
+ 
     /// <summary>
     /// Specifies a condition that determines whether this property should be mapped.
     /// If the condition evaluates to false, the property retains its default value.
@@ -55,7 +75,7 @@ public class MemberOptions<TSource>
     {
         _propertyMap.Condition = src => condition((TSource)src);
     }
-
+ 
     /// <summary>
     /// Writes <paramref name="value"/> to the destination member when the source value (or the
     /// <c>MapFrom</c> result) is <c>null</c>. The same instance is shared by every mapping; for a
