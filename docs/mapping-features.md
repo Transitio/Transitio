@@ -256,3 +256,63 @@ Notes and limits:
   a derived `Condition` (or `NullSubstitute`) on a constructor parameter hides an included `MapFrom` for it.
 - `ConvertUsing` and `Using` still replace the whole mapping. `ReverseMap()` plans the reverse direction by the same rules.
 - `AssertConfigurationIsValid()` resolves the constructor, treats the members it binds as mapped, and does not require read-only members (which only a constructor can fill) to have a source member.
+
+## Query projection – `ProjectTo`
+ 
+`ProjectTo<TDestination>(mapper)` turns a configured map into a `Select(s => new Dto { ... })` over an `IQueryable`,
+so a provider such as EF Core reads only the columns the destination needs and never materializes the entities.
+ 
+```csharp
+var cards = db.Orders
+    .Where(o => o.Total > 100)
+    .ProjectTo<OrderCard>(mapper)      // translated to SQL, selecting only the mapped columns
+    .ToList();
+```
+ 
+The expression follows the same rules as `Map`: same-named members, flattening (`CustomerName` from `Customer.Name`),
+nested object maps, collections of mapped items (`List<T>`, `T[]`, `IList<T>`, `ICollection<T>`, `IEnumerable<T>`,
+`IReadOnlyList<T>`, `IReadOnlyCollection<T>`), `Ignore`, `Include`d base maps, `ReverseMap`, and constructor-built
+destinations (records). The expression for a pair is built once and cached; `ProjectTo` composes with `Where`,
+`OrderBy`, `Skip`/`Take` before or after it.
+ 
+Only what a query can translate is accepted. Anything that exists only as a delegate is **refused with an error naming
+the map and the member**, never silently skipped:
+ 
+| Not projectable | Use instead |
+| --- | --- |
+| `MapFrom(Func)` | `MapFromExpression(s => ...)` |
+| `Condition`, `NullSubstitute` | express it in `MapFromExpression` (`s.Name ?? "n/a"`) or `Ignore` the member |
+| `ConvertUsing`, `Using`, `ConstructUsing`, `BeforeMap`/`AfterMap` | not available in a projection |
+| maps that reach themselves (`Category -> Parent -> Category`) | `Ignore` the member that closes the loop |
+| `HashSet<T>`, `Dictionary<,>` and other collections a provider cannot build | `List<T>` / array / `IEnumerable<T>` |
+ 
+```csharp
+cfg.CreateMap<Order, OrderTotal>()
+   .ForMember(d => d.Total, o => o.MapFromExpression(s => s.Lines.Sum(l => l.Cents * l.Quantity)));
+```
+ 
+`MapFromExpression` is a separate method (not an overload of `MapFrom`) so existing `MapFrom(s => s?.X)` lambdas keep
+compiling. It also works for normal `Map` calls (it is compiled once).
+ 
+Differences from `Map` to be aware of:
+ 
+- **Null handling.** A nested *object* map is guarded (`s.Customer == null ? null : new CustomerCard { ... }`), like
+  `Map` leaving the member null. Member chains and flattening are not guarded: the provider turns `s.Customer.Name`
+  into a left join and yields `null`, but running the same projection on an in-memory `IEnumerable` throws a
+  `NullReferenceException` when `Customer` is null.
+- **Null collections and elements.** A collection of *mapped* items is not null-checked: testing a navigation for null
+  would make the provider load whole entities instead of the mapped columns, and providers return an empty collection
+  anyway. Over an in-memory sequence a null collection (or a null element) of mapped items throws. Pass-through
+  collections (`byte[]`, `List<string>`, ...) are copied as the same column, so a NULL stays null.
+- **Flattening into a non-nullable value** (`CustomerAge` from `Customer.Age` into an `int`) yields the default (`0`)
+  when the parent is missing, as `Map` does (the value is read as a nullable and coalesced).
+- A nested object that is null in the source becomes null in the destination, replacing any initializer of that member
+  (`Map` keeps the initializer). An ignored member on a destination created with `new T()` is reset to its CLR default; on
+  a constructor-built destination its initializer is kept, as in `Map`.
+- `SetIgnoreNullValues` and hooks have no meaning for a projection (there is no destination instance).
+- Same-named members must have the same type (or `T` to `T?`); there are no implicit conversions in a query.
+  Add a `CreateMap` or use `MapFromExpression`.
+ 
+To inspect or reuse the expression, `IProjectionMapper.GetProjection<TSource, TDestination>()` returns the
+`Expression<Func<TSource, TDestination>>` (`TransitioMapper` implements it). `ProjectTo` throws
+`NotSupportedException` for an `IMapper` that does not, for example a hand-written decorator that does not forward it.

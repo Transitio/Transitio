@@ -89,6 +89,7 @@ public static class MapperFeaturesDemo
         RunMapIntoExistingInstanceWithConverterThrowsDemo(mapper);
         RunAssertConfigurationIsValidDemo();
         RunConstructorMappingDemo();
+        RunProjectToDemo();
     }
  
  
@@ -517,6 +518,46 @@ public static class MapperFeaturesDemo
  
         Console.WriteLine();
     }
+
+    // ProjectTo turns a map into a Select expression over an IQueryable, so a provider such as EF Core reads only the
+    // mapped columns. This demo runs it over an in-memory queryable and prints the expression the mapper built.
+    static void RunProjectToDemo()
+    {
+        Console.WriteLine("=== ProjectTo (IQueryable projection) ===");
+ 
+        var invoices = new List<Invoice>
+        {
+            new() { Number = 1, Reference = "PO-1", Tags = new List<string> { "rush" }, Customer = new InvoiceCustomer { Name = "Ada", Address = new InvoiceAddress { City = "Oslo" } } },
+            new() { Number = 2, Reference = "PO-2", Tags = new List<string>(), Customer = new InvoiceCustomer { Name = "Bo", Address = new InvoiceAddress { City = "Rome" } } },
+        }.AsQueryable();
+ 
+        var mapper = new TransitioMapperConfiguration(cfg =>
+        {
+            cfg.CreateMap<Invoice, InvoiceRecord>();
+            cfg.CreateMap<Invoice, ProjectedInvoice>()
+                .ForMember(d => d.Label, o => o.MapFromExpression(s => "#" + s.Number + " " + s.Reference));
+        }).BuildMapper();
+ 
+        foreach (var summary in invoices.Where(i => i.Number > 1 || i.Tags!.Count > 0).ProjectTo<ProjectedInvoice>(mapper))
+            Console.WriteLine($"- {summary.Label}: {summary.CustomerName} in {summary.CustomerAddressCity}");
+ 
+        var record = invoices.ProjectTo<InvoiceRecord>(mapper).First();
+        Console.WriteLine($"- record built by a constructor: {record.Number} {record.CustomerName}");
+ 
+        Console.WriteLine($"- expression: {((IProjectionMapper)mapper).GetProjection<Invoice, ProjectedInvoice>()}");
+ 
+        try
+        {
+            new TransitioMapperConfiguration(cfg => cfg.CreateMap<Invoice, ProjectedInvoice>()
+                .ForMember(d => d.Label, o => o.MapFrom(s => s.Reference))).BuildMapper().ProjectTo_Probe();
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.WriteLine($"- a delegate MapFrom is refused: {ex.Message}");
+        }
+ 
+        Console.WriteLine();
+    }
 }
  
 public class InvoiceAddress { public string? City { get; set; } }
@@ -564,4 +605,16 @@ public class Ticket
     public int Number { get; }
     public string? Reference { get; }
     public string Origin { get; }
+}
+
+public class ProjectedInvoice
+{
+    public string? Label { get; set; }
+    public string? CustomerName { get; set; }
+    public string? CustomerAddressCity { get; set; }
+}
+ 
+static class ProjectionDemoExtensions
+{
+    public static void ProjectTo_Probe(this IMapper mapper) => ((IProjectionMapper)mapper).GetProjection<Invoice, ProjectedInvoice>();
 }
