@@ -75,14 +75,24 @@ public abstract class AbstractValidator<T> : IValidator<T>
     }
  
     /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">A rule uses <c>MustAsync</c>: call <see cref="ValidateAsync(T, CancellationToken)"/>.</exception>
     public ValidationResult Validate(T instance)
     {
         if (instance == null)
             throw new ArgumentNullException(nameof(instance));
  
+        // Fail before running anything: a sync call must never block on (or silently skip) an async rule.
+        foreach (var rule in _rules)
+        {
+            if (rule.AsyncPropertyName is { } asyncProperty)
+                throw new InvalidOperationException(
+                    $"The rule for '{asyncProperty}' is asynchronous (MustAsync); call ValidateAsync instead of Validate.");
+        }
+ 
         // Cyclic graph (a -> b -> a) reached through SetValidator: this validator is already validating
         // this very instance higher up the call chain, whose failures are reported there, so stop here.
-        if (!ValidationCycleGuard.TryEnter(this, instance))
+        var token = ValidationCycleGuard.TryEnter(this, instance);
+        if (token == null)
             return new ValidationResult();
  
         try
@@ -95,7 +105,46 @@ public abstract class AbstractValidator<T> : IValidator<T>
         }
         finally
         {
-            ValidationCycleGuard.Exit(this, instance);
+            ValidationCycleGuard.Exit(token);
+        }
+    }
+ 
+    /// <summary>
+    /// Validates asynchronously: runs every rule, including those declared with <c>MustAsync</c>, one after
+    /// another in declaration order, with the same results, cascade, <c>When</c>/<c>Unless</c> and
+    /// <c>SetValidator</c> behavior as <see cref="Validate(T)"/>. A <c>null</c> instance throws immediately.
+    /// Cancellation surfaces as <see cref="OperationCanceledException"/>, not as a validation failure.
+    /// </summary>
+    public Task<ValidationResult> ValidateAsync(T instance, CancellationToken cancellationToken = default)
+    {
+        if (instance == null)
+            throw new ArgumentNullException(nameof(instance));
+ 
+        return ValidateCoreAsync(instance, cancellationToken);
+    }
+ 
+    private async Task<ValidationResult> ValidateCoreAsync(T instance, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+ 
+        var token = ValidationCycleGuard.TryEnter(this, instance!);
+        if (token == null)
+            return new ValidationResult();
+ 
+        try
+        {
+            var failures = new List<ValidationFailure>();
+            foreach (var rule in _rules)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await rule.ValidateAsync(instance, failures, cancellationToken).ConfigureAwait(false);
+            }
+ 
+            return new ValidationResult(failures);
+        }
+        finally
+        {
+            ValidationCycleGuard.Exit(token);
         }
     }
  
@@ -112,10 +161,39 @@ public abstract class AbstractValidator<T> : IValidator<T>
         return Validate(typed);
     }
  
+    Task<ValidationResult> IValidator.ValidateAsync(object instance, CancellationToken cancellationToken)
+    {
+        if (instance == null)
+            throw new ArgumentNullException(nameof(instance));
+ 
+        if (instance is not T typed)
+            throw new ArgumentException(
+                $"Expected an instance of '{typeof(T)}' but received '{instance.GetType()}'.",
+                nameof(instance));
+ 
+        return ValidateAsync(typed, cancellationToken);
+    }
+ 
     /// <summary>Validates and throws a <see cref="ValidationException"/> if invalid.</summary>
     public void ValidateAndThrow(T instance)
     {
         var result = Validate(instance);
+        if (!result.IsValid)
+            throw new ValidationException(result);
+    }
+ 
+    /// <summary>Validates asynchronously and throws a <see cref="ValidationException"/> if invalid.</summary>
+    public Task ValidateAndThrowAsync(T instance, CancellationToken cancellationToken = default)
+    {
+        if (instance == null)
+            throw new ArgumentNullException(nameof(instance));
+ 
+        return ValidateAndThrowCoreAsync(instance, cancellationToken);
+    }
+ 
+    private async Task ValidateAndThrowCoreAsync(T instance, CancellationToken cancellationToken)
+    {
+        var result = await ValidateCoreAsync(instance, cancellationToken).ConfigureAwait(false);
         if (!result.IsValid)
             throw new ValidationException(result);
     }

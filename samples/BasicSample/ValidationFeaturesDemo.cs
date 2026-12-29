@@ -198,6 +198,96 @@ public static class ValidationFeaturesDemo
         };
         foreach (var failure in shipment.Validate(badShipment).Errors)
             Console.WriteLine($"  - {failure.PropertyName}: {failure.ErrorMessage}");
+ 
+        RunAsyncValidationDemo().GetAwaiter().GetResult();
+    }
+ 
+    // MustAsync: checks that need I/O (here a pretend user store) run through ValidateAsync. Rules still run in
+    // order, cascade/When/SetValidator behave as in Validate, and the token reaches every predicate.
+    static async Task RunAsyncValidationDemo()
+    {
+        Console.WriteLine();
+        Console.WriteLine("--- Async validation ---");
+ 
+        var validator = new SignupValidator(new FakeUserStore("ada@example.com"));
+ 
+        var fresh = await validator.ValidateAsync(new Signup { Email = "grace@example.com", Handle = "grace" });
+        Console.WriteLine($"New e-mail and handle -> IsValid: {fresh.IsValid}");
+ 
+        var taken = await validator.ValidateAsync(new Signup { Email = "ada@example.com", Handle = "ada" });
+        foreach (var failure in taken.Errors)
+            Console.WriteLine($"  - {failure.PropertyName}: {failure.ErrorMessage} ({failure.ErrorCode})");
+ 
+        try
+        {
+            validator.Validate(new Signup { Email = "x@y.z", Handle = "x" });   // never blocks on an async rule
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.WriteLine($"Sync Validate on an async validator -> {ex.Message}");
+        }
+ 
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        try
+        {
+            await validator.ValidateAsync(new Signup { Email = "x@y.z", Handle = "x" }, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("Cancelled token -> OperationCanceledException (not a validation failure)");
+        }
+ 
+        try
+        {
+            await validator.ValidateAndThrowAsync(new Signup { Email = "ada@example.com", Handle = "ada" });
+        }
+        catch (ValidationException ex)
+        {
+            Console.WriteLine($"ValidateAndThrowAsync -> ValidationException with {ex.Errors.Count} errors");
+        }
+    }
+}
+ 
+public class Signup
+{
+    public string? Email { get; set; }
+    public string? Handle { get; set; }
+}
+ 
+public class FakeUserStore
+{
+    private readonly HashSet<string> _emails;
+    public FakeUserStore(params string[] emails) => _emails = new HashSet<string>(emails, StringComparer.OrdinalIgnoreCase);
+ 
+    public async Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)
+    {
+        await Task.Delay(5, cancellationToken);   // stands in for a database round trip
+        return _emails.Contains(email);
+    }
+ 
+    public async Task<bool> HandleExistsAsync(string handle, CancellationToken cancellationToken)
+    {
+        await Task.Delay(5, cancellationToken);
+        return _emails.Any(e => e.StartsWith(handle + "@", StringComparison.OrdinalIgnoreCase));
+    }
+}
+ 
+public class SignupValidator : AbstractValidator<Signup>
+{
+    public SignupValidator(FakeUserStore users)
+    {
+        // The synchronous NotEmpty runs first; with StopOnFirstFailure the lookup is skipped when it fails.
+        RuleFor(s => s.Email)
+            .Cascade(CascadeMode.StopOnFirstFailure)
+            .NotEmpty()
+            .MustAsync(async (email, ct) => !await users.EmailExistsAsync(email!, ct))
+            .WithMessage("That e-mail is already registered");
+ 
+        // The parent-aware overload sees the whole Signup.
+        RuleFor(s => s.Handle)
+            .MustAsync(async (s, handle, ct) => handle == null || !await users.HandleExistsAsync(handle, ct))
+            .WithMessage("That handle is taken");
     }
 }
  

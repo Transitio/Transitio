@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] - 2027-01-10
 ### Added
+- **`Transitio.Validation`** - asynchronous rules. `MustAsync(...)` (value, or parent + value, with a `CancellationToken`),
+  `AbstractValidator<T>.ValidateAsync` / `ValidateAndThrowAsync`, and `ValidateAsync` on `IValidator` / `IValidator<T>`
+  (default interface methods that call the synchronous `Validate`, so existing implementations still compile).
+  Rules run in declaration order with the same cascade, `When`/`Unless`, `RuleForEach` and `SetValidator` behavior as
+  `Validate`. The synchronous `Validate` on a validator with an async rule throws `InvalidOperationException` naming
+  the property instead of blocking. See `docs/validation.md`.
 - **`Transitio.Mapper`** - `ProjectTo<TDestination>(mapper)` on `IQueryable`: translates a configured map into a
   `Select` expression a query provider (EF Core) can run, so only the mapped columns are read. Supports same-named
   members, flattening, nested objects, collections, `Ignore`, `Include`, `ReverseMap` and record constructors. Delegate-only

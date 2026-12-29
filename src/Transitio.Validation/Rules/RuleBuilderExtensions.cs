@@ -57,6 +57,13 @@ public static class RuleBuilderExtensions
     {
         if (builder == null) throw new ArgumentNullException(nameof(builder));
         if (validatorFactory == null) throw new ArgumentNullException(nameof(validatorFactory));
-        return ((RuleBuilder<T, TProperty>)builder).AddChildValidator((parent, value) => validatorFactory(parent, value));
+        return ((RuleBuilder<T, TProperty>)builder).AddChildValidator(
+            (parent, value) => validatorFactory(parent, value),
+            (parent, value, cancellationToken) =>
+            {
+                // A null child is reported (with the property name) by the rule itself.
+                var child = validatorFactory(parent, value);
+                return child?.ValidateAsync(value!, cancellationToken);
+            });
     }
 }

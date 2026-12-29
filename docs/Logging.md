@@ -169,6 +169,8 @@ This repo has no Scrutor-style automatic decoration, so decoration is done by re
 validators:
  
 ```csharp
+// Override ValidateAsync as well: without it, a validator with MustAsync/WhenAsync rules would
+// throw when called through ValidateAsync, because the default implementation runs Validate.
 public sealed class LoggingValidatorDecorator<T> : IValidator<T>
 {
     private readonly IValidator<T> _inner;
@@ -186,9 +188,19 @@ public sealed class LoggingValidatorDecorator<T> : IValidator<T>
         if (!result.IsValid)
             _logger.LogWarning("Validation failed for {Type}: {Errors}", typeof(T).Name, result);
         return result;
+    } 
+    
+    public async Task<ValidationResult> ValidateAsync(T instance, CancellationToken cancellationToken = default)
+    {
+        var result = await _inner.ValidateAsync(instance, cancellationToken);
+        if (!result.IsValid)
+            _logger.LogWarning("Validation failed for {Type}: {Errors}", typeof(T).Name, result);
+        return result;
     }
  
     ValidationResult IValidator.Validate(object instance) => Validate((T)instance);
+    Task<ValidationResult> IValidator.ValidateAsync(object instance, CancellationToken cancellationToken)
+        => ValidateAsync((T)instance, cancellationToken);
 }
  
 public static IServiceCollection DecorateValidatorWithLogging<T>(this IServiceCollection services)
