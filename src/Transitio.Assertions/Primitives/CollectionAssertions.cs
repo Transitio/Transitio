@@ -330,4 +330,30 @@ public class CollectionAssertions<T> : AssertionsBase<IEnumerable<T>?, Collectio
  
         return remaining.Count == 0;
     }
+ 
+    /// <summary>
+    /// Asserts the collection is structurally equivalent to <paramref name="expected"/> (members compared
+    /// recursively, order ignored unless <see cref="EquivalencyOptions.WithStrictOrdering"/>), unlike
+    /// <see cref="BeEquivalentTo(IEnumerable{T}, string, object[])"/>, which uses the elements' own equality.
+    /// Exclusion paths are relative to an element (<c>Excluding("Id")</c>).
+    /// </summary>
+    public AndConstraint<CollectionAssertions<T>> BeEquivalentTo<TExpected>(
+        IEnumerable<TExpected> expected, Action<EquivalencyOptions> configure, string because = "", params object[] becauseArgs)
+    {
+        if (expected == null)
+            throw new ArgumentNullException(nameof(expected));
+        if (configure == null)
+            throw new ArgumentNullException(nameof(configure));
+ 
+        var expectedList = expected.ToList();
+        if (_items is null)
+            throw Failure($"Expected collection to be equivalent to {Formatter.Format(expectedList)}{Reason(because, becauseArgs)}, but found <null>.");
+ 
+        var options = new EquivalencyOptions();
+        configure(options);
+        var differences = EquivalencyComparer.Compare(_items, expectedList, options, collectionOverload: true);
+        if (differences.Count != 0)
+            Guard(false, EquivalencyComparer.FailureMessage("collection", expectedList, differences, Reason(because, becauseArgs)));
+        return Continue;
+    }
 }

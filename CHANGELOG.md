@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] - 2027-01-10
 ### Added
+- **`Transitio.Assertions`** - structural equivalency and small additions:
+  - `BeEquivalentTo` / `NotBeEquivalentTo` on objects (and `BeEquivalentTo(expected, options)` on collections) compare
+    members recursively: expectation-driven (anonymous types work), order-insensitive collections, dictionaries by key,
+    cycle-safe, with every difference reported by path. Options: `Excluding` (path or expression), `WithStrictOrdering`,
+    `UsingStringComparison`, `WithMaxDepth`.
+  - Strings: `BeEquivalentTo` (ignore case), `Contain`/`StartWith`/`EndWith` with `StringComparison`, `ContainAll`,
+    `ContainAny`, `MatchRegex`, `BeOneOf`. `BeOneOf` also on objects, numbers and other comparables.
+  - Enums: `Should()` returns `EnumAssertions<T>` (`Be`, `NotBe`, `BeOneOf`, `BeDefined`, `HaveFlag`, `NotHaveFlag`, plus the
+    common object assertions). `Be`/`NotBe` take the enum type (or `null`) first; an `object` overload remains so existing calls such as `Be(someObject)` keep compiling.
 - **`Transitio.Validation`** - asynchronous conditions: `WhenAsync` / `UnlessAsync` on a rule chain and as grouping
   blocks (with and without a `CancellationToken`). Same semantics as `When`/`Unless` (governs the whole chain, evaluated
   before the property is read, once per rule); sync and async conditions run in the order written and stop at the first

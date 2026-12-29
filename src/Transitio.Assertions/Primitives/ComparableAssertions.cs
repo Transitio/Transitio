@@ -33,6 +33,27 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
         return Continue;
     }
  
+    /// <summary>Asserts the value equals one of <paramref name="validValues"/>.</summary>
+    public AndConstraint<TAssertions> BeOneOf(params T[] validValues)
+    {
+        if (validValues == null)
+            throw new ArgumentNullException(nameof(validValues));
+ 
+        return BeOneOf((IEnumerable<T>)validValues);
+    }
+ 
+    /// <summary>Asserts the value equals one of <paramref name="validValues"/>.</summary>
+    public AndConstraint<TAssertions> BeOneOf(IEnumerable<T> validValues, string because = "", params object[] becauseArgs)
+    {
+        if (validValues == null)
+            throw new ArgumentNullException(nameof(validValues));
+ 
+        var list = validValues.ToList();
+        Guard(Subject.HasValue && list.Any(value => Subject.Value.CompareTo(value) == 0),
+            $"Expected value to be one of {Formatter.Format(list)}{Reason(because, becauseArgs)}, but found {Formatter.Format(Subject)}.");
+        return Continue;
+    }
+ 
     /// <summary>Asserts the value is strictly greater than <paramref name="expected"/>.</summary>
     public AndConstraint<TAssertions> BeGreaterThan(T expected, string because = "", params object[] becauseArgs)
     {

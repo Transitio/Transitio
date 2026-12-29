@@ -57,6 +57,21 @@ public readonly struct Money : IComparable<Money>
  
 public record Point(int X, int Y);
  
+public class Address { public string? City { get; set; } public string? Zip { get; set; } }
+ 
+public class OrderLine { public string? Sku { get; set; } public int Quantity { get; set; } }
+ 
+public class Order
+{
+    public int Id { get; set; }
+    public string? Customer { get; set; }
+    public Address? Shipping { get; set; }
+    public List<OrderLine> Lines { get; set; } = new();
+}
+ 
+[Flags]
+public enum Permissions { None = 0, Read = 1, Write = 2, Admin = 4 }
+ 
 public static class AssertionsFeaturesDemo
 {
     public static void Run()
@@ -189,6 +204,56 @@ public static class AssertionsFeaturesDemo
         Console.WriteLine("Exceptions (sync): Throw/WithMessage/Which/WithInnerException/NotThrow passed.");
  
         RunAsyncExceptionAssertions(account).GetAwaiter().GetResult();
+ 
+        RunEquivalencyDemo();
+    }
+ 
+    // Structural comparison: BeEquivalentTo compares members recursively (order-insensitive for collections),
+    // reports every difference with its path, and the string/enum/BeOneOf additions.
+    private static void RunEquivalencyDemo()
+    {
+        Console.WriteLine();
+        Console.WriteLine("--- Structural equivalency and small additions ---");
+ 
+        var order = new Order
+        {
+            Id = 7, Customer = "Ada", Shipping = new Address { City = "Oslo", Zip = "0150" },
+            Lines = { new OrderLine { Sku = "A", Quantity = 1 }, new OrderLine { Sku = "B", Quantity = 2 } },
+        };
+ 
+        // An anonymous type is enough as an expectation: only its members are compared.
+        order.Should().BeEquivalentTo(new { Id = 7, Shipping = new { City = "Oslo" } });
+        Console.WriteLine("Anonymous expectation (Id, Shipping.City) passed.");
+ 
+        // Collection order is ignored by default; WithStrictOrdering() makes it matter.
+        var reversed = new Order { Id = 7, Customer = "Ada", Shipping = order.Shipping, Lines = { order.Lines[1], order.Lines[0] } };
+        reversed.Should().BeEquivalentTo(order);
+        Console.WriteLine("Same lines in a different order passed (order ignored).");
+ 
+        // Every difference is listed with its path; Excluding(...) skips members ("Lines[].Sku" = on every line).
+        var changed = new Order
+        {
+            Id = 8, Customer = "Bob", Shipping = new Address { City = "Bergen", Zip = "0150" },
+            Lines = { new OrderLine { Sku = "A", Quantity = 1 }, new OrderLine { Sku = "B", Quantity = 5 } },
+        };
+        ShowFailure(() => changed.Should().BeEquivalentTo(order, "the copy must match"));
+        changed.Should().BeEquivalentTo(order, o => o.Excluding("Id").Excluding("Customer").Excluding("Shipping.City").Excluding("Lines[].Quantity"));
+        Console.WriteLine("Excluding(...) passed.");
+ 
+        // The same for collections of DTOs, with element-relative exclusions.
+        var dtos = new List<Address> { new() { City = "Oslo", Zip = "1" }, new() { City = "Rome", Zip = "2" } };
+        dtos.Should().BeEquivalentTo(new[] { new { City = "Rome" }, new { City = "Oslo" } }, _ => { });
+        Console.WriteLine("Collection overload (structural, order ignored) passed.");
+ 
+        // Strings, BeOneOf and enums.
+        "Order-123".Should().BeEquivalentTo("ORDER-123").And.MatchRegex(@"^Order-\d+$").And.ContainAll("Order", "123")
+            .And.StartWith("order", StringComparison.OrdinalIgnoreCase).And.BeOneOf("Order-123", "Order-124");
+        42.Should().BeOneOf(1, 42);
+        var perms = Permissions.Read | Permissions.Write;
+        perms.Should().HaveFlag(Permissions.Read).And.NotHaveFlag(Permissions.Admin).And.BeOneOf(Permissions.Read, perms);
+        Permissions.Admin.Should().BeDefined();
+        ShowFailure(() => perms.Should().HaveFlag(Permissions.Admin));
+        Console.WriteLine("String, BeOneOf and enum assertions passed.");
     }
  
     private static void ShowFailure(Action failing)

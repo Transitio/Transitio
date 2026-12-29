@@ -39,6 +39,18 @@ cached.Should().BeSameAs(original);              // reference identity
  
 `Be`/`NotBe` use the default equality (`object.Equals`), so records and structs compare by value.
  
+### Enums
+ 
+```csharp
+order.Status.Should().Be(OrderStatus.Paid).And.BeDefined();
+permissions.Should().HaveFlag(Permissions.Read).And.NotHaveFlag(Permissions.Admin);
+status.Should().BeOneOf(OrderStatus.Paid, OrderStatus.Shipped);
+```
+ 
+`Should()` on an enum returns `EnumAssertions<T>` (`Be`, `NotBe`, `BeOneOf`, `BeDefined`, `HaveFlag`, `NotHaveFlag`, and
+`BeNull`/`NotBeNull`/`BeOfType`/`BeAssignableTo`/`Match` as for any object). `Be` accepts a `null` for nullable enums (and an `object`, compared with `Equals`).
+`BeOneOf` is also available on objects, strings, numbers and the other comparables.
+ 
 ## Booleans
  
 ```csharp
@@ -53,6 +65,12 @@ slug.Should().Be("order-123").And.HaveLength(9);
 message.Should().Contain("saved").And.StartWith("Order").And.EndWith("saved");
 name.Should().NotBeNullOrWhiteSpace();
 id.Should().Match("order-*");    // '*' = any run of characters, '?' = a single character
+ 
+name.Should().BeEquivalentTo("ADA");                                  // equal, ignoring case
+text.Should().Contain("WORLD", StringComparison.OrdinalIgnoreCase);   // also StartWith / EndWith
+text.Should().ContainAll("alpha", "beta").And.ContainAny("x", "y");
+code.Should().MatchRegex(@"^ORD-\d{4}$");                             // a pattern string or a Regex
+status.Should().BeOneOf("new", "paid");
 ```
  
 ## Numbers
@@ -165,3 +183,48 @@ await ok.Should().NotThrowAsync();
 ```
  
 `Throw`/`ThrowAsync` return an `ExceptionAssertions<T>` whose `.Which` exposes the captured exception for further assertions.
+ 
+## Structural equivalency: `BeEquivalentTo`
+ 
+`Be` uses `Equals`, which is no help for DTOs and mapper results. `BeEquivalentTo` compares the *members*, recursively:
+ 
+```csharp
+dto.Should().BeEquivalentTo(new { Id = 7, Customer = "Ada", Shipping = new { City = "Oslo" } });
+dto.Should().BeEquivalentTo(expectedDto, o => o.Excluding("Id").Excluding("Lines[].Id").WithStrictOrdering());
+orders.Should().BeEquivalentTo(expectedOrders, o => o.Excluding("Id"));   // collections: paths are relative to an element
+order.Should().NotBeEquivalentTo(other);
+```
+ 
+A failure lists every difference with its path (at most 20, then "... and N more"):
+ 
+```
+Expected value to be equivalent to Order, but found 2 differences:
+- Shipping.City: expected "Oslo", found "Bergen"
+- Lines[1].Quantity: expected 2, found 5
+```
+ 
+Rules:
+ 
+- **The expectation drives the comparison.** The public readable instance properties and fields of the *expected*
+  object are compared with the same-named members of the subject, which may be another type with more members. So an
+  anonymous type is a convenient partial expectation, and a member the subject lacks is a difference. Non-public
+  members, indexers, static members and `ref struct`-typed members (such as a `ReadOnlySpan<T>` property) are ignored. A getter that throws is reported as a difference.
+- **Leaf values compare with `Equals`:** primitives, `string`, `decimal`, enums, `Guid`, `DateTime`, `DateTimeOffset`,
+  `TimeSpan`, `DateOnly`, `TimeOnly`, `Uri`, `Version`, `Type` and delegates. There are no silent numeric conversions:
+  `1` is not equivalent to `1L`. `IPAddress` is a leaf too. `JsonElement`/`JsonNode` compare by JSON content,
+  `StringBuilder` by text, `Regex` by pattern and options, and `Memory<T>`/`ReadOnlyMemory<T>` by their elements.
+  Everything else is compared member by member (records too); a type with no public members at all falls back to
+  `Equals`. Multi-dimensional arrays are compared as flat sequences (`int[2,3]` equals `int[3,2]` with the same
+  elements), and `IGrouping` values by their items without the key.
+- **Collections ignore order** and need the same number of items; items are matched one-to-one (a partial expectation
+  that matches several items is fine); items left unmatched are diffed against each other, so the report names the member that differs. `WithStrictOrdering()` compares by position. Matching is quadratic in the worst
+  case (a 1,000 item collection in reverse order takes well under a second); use `WithStrictOrdering()` for very large ones.
+- **Dictionaries** (`IDictionary`, `IDictionary<,>`, `IReadOnlyDictionary<,>`) match by key, using the keys' default equality
+  (not `UsingStringComparison`); a plain sequence of `KeyValuePair` is a collection, not a dictionary; values are compared deeply; missing and unexpected keys are differences. A variable statically typed as `IReadOnlyDictionary<,>` goes through the collection overload and is compared as a list of pairs; cast it to `object` to match by key.
+- **`NotBeEquivalentTo` and limits:** when the comparison cannot be completed (the depth limit was reached, or a getter
+  throws) the negative assertion fails with "could not decide" instead of passing; raise `WithMaxDepth`.
+- **Cycles** are handled: a pair of objects already being compared higher up is treated as equal.
+- **Options:** `Excluding("Address.City")` / `Excluding<Order>(x => x.Address.City)` (`[]` stands for any element or
+  dictionary entry: `Lines[].Id`, `Quantities[]`), `WithStrictOrdering()`, `UsingStringComparison(...)` (default ordinal),
+  `WithMaxDepth(n)` (default 10; deeper levels are reported as a difference).
+- The existing `collection.Should().BeEquivalentTo(IEnumerable<T>)` is unchanged: it compares the elements with their own equality (so a list of DTOs without `Equals` needs the overload with options, as above).

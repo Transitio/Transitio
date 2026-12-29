@@ -107,4 +107,63 @@ public class ObjectAssertions : AssertionsBase<object?, ObjectAssertions>
             $"Expected {Formatter.Format(Subject)} to match the predicate{Reason(because, becauseArgs)}, but it did not.");
         return Continue;
     }
+ 
+    /// <summary>
+    /// Asserts the subject is structurally equivalent to <paramref name="expected"/>: every public property and
+    /// field of the expected object is compared (recursively) with the same-named member of the subject, which may
+    /// be a different type with more members, so an anonymous type works as an expectation. Primitives, strings,
+    /// enums, dates and the like compare with <c>Equals</c>; collections ignore order; dictionaries match by key.
+    /// All differences are reported with their member path.
+    /// </summary>
+    public AndConstraint<ObjectAssertions> BeEquivalentTo(object? expected, string because = "", params object[] becauseArgs)
+        => BeEquivalentTo(expected, static _ => { }, because, becauseArgs);
+ 
+    /// <summary><see cref="BeEquivalentTo(object?, string, object[])"/> with <see cref="EquivalencyOptions"/> (exclusions, strict ordering, ...).</summary>
+    public AndConstraint<ObjectAssertions> BeEquivalentTo(object? expected, Action<EquivalencyOptions> configure, string because = "", params object[] becauseArgs)
+    {
+        var differences = Differences(expected, configure);
+        if (differences.Count != 0)   // the message is only built on failure: formatting a value must not be able to fail a passing assertion
+            Guard(false, EquivalencyComparer.FailureMessage("value", expected, differences, Reason(because, becauseArgs)));
+        return Continue;
+    }
+ 
+    /// <summary>Asserts the subject is not structurally equivalent to <paramref name="unexpected"/>.</summary>
+    public AndConstraint<ObjectAssertions> NotBeEquivalentTo(object? unexpected, string because = "", params object[] becauseArgs)
+        => NotBeEquivalentTo(unexpected, static _ => { }, because, becauseArgs);
+ 
+    /// <summary><see cref="NotBeEquivalentTo(object?, string, object[])"/> with <see cref="EquivalencyOptions"/>.</summary>
+    public AndConstraint<ObjectAssertions> NotBeEquivalentTo(object? unexpected, Action<EquivalencyOptions> configure, string because = "", params object[] becauseArgs)
+    {
+        var differences = Differences(unexpected, configure);
+ 
+        // Differences that only say "could not decide" (depth limit, unreadable member) do not prove the values differ.
+        if (differences.Count > 0 && differences.All(d => d.StartsWith(EquivalencyComparer.InconclusivePrefix, StringComparison.Ordinal)))
+            Guard(false, "Could not decide whether the value is equivalent to " + Formatter.Format(unexpected) + Reason(because, becauseArgs) + ":\n- " +
+                string.Join("\n- ", differences.Select(d => d.Substring(EquivalencyComparer.InconclusivePrefix.Length))));
+ 
+        Guard(differences.Count > 0,
+            $"Expected value not to be equivalent to {Formatter.Format(unexpected)}{Reason(because, becauseArgs)}, but it was.");
+        return Continue;
+    }
+ 
+    private IReadOnlyList<string> Differences(object? expected, Action<EquivalencyOptions> configure)
+    {
+        if (configure == null)
+            throw new ArgumentNullException(nameof(configure));
+ 
+        var options = new EquivalencyOptions();
+        configure(options);
+        return EquivalencyComparer.Compare(Subject, expected, options, collectionOverload: false);
+    }
+ 
+    /// <summary>Asserts the subject equals one of <paramref name="validValues"/>. To pass an existing array or list, spread it into the arguments.</summary>
+    public AndConstraint<ObjectAssertions> BeOneOf(params object?[] validValues)
+    {
+        if (validValues == null)
+            throw new ArgumentNullException(nameof(validValues));
+ 
+        Guard(validValues.Any(value => Equals(Subject, value)),
+            $"Expected value to be one of {Formatter.Format(validValues)}, but found {Formatter.Format(Subject)}.");
+        return Continue;
+    }
 }
