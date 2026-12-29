@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] - 2027-01-10
 ### Added
+- **`Transitio.Validation`** - asynchronous conditions: `WhenAsync` / `UnlessAsync` on a rule chain and as grouping
+  blocks (with and without a `CancellationToken`). Same semantics as `When`/`Unless` (governs the whole chain, evaluated
+  before the property is read, once per rule); sync and async conditions run in the order written and stop at the first
+  `false`. Run through `ValidateAsync` only; the synchronous `Validate` throws an `InvalidOperationException` naming the
+  property. See `docs/validation.md`.
 - **`Transitio.Validation`** - asynchronous rules. `MustAsync(...)` (value, or parent + value, with a `CancellationToken`),
   `AbstractValidator<T>.ValidateAsync` / `ValidateAndThrowAsync`, and `ValidateAsync` on `IValidator` / `IValidator<T>`
   (default interface methods that call the synchronous `Validate`, so existing implementations still compile).

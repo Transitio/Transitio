@@ -58,7 +58,13 @@ internal sealed class RuleBuilder<T, TProperty> : IRuleBuilder<T, TProperty>
  
     internal IRuleBuilder<T, TProperty> AddCondition(Func<T, bool> condition)
     {
-        _rule.Conditions.Add(condition);
+        _rule.Conditions.Add(RuleCondition<T>.FromSync(condition));
+        return this;
+    }
+ 
+    internal IRuleBuilder<T, TProperty> AddAsyncCondition(Func<T, CancellationToken, Task<bool>> condition, string name = "WhenAsync")
+    {
+        _rule.Conditions.Add(RuleCondition<T>.FromAsync(condition, name));
         return this;
     }
  
