@@ -301,7 +301,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  
 ### Added
 - Initial release of the Transitio mapping framework: `CreateMap`, profiles, name-based member mapping, nested object mapping, and `Microsoft.Extensions.DependencyInjection` integration via `Transitio.Dependency`.
- 
+
+[2.1.0]: https://github.com/Transitio/Transitio/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Transitio/Transitio/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/Transitio/Transitio/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Transitio/Transitio/compare/v1.4.0...v1.5.0
