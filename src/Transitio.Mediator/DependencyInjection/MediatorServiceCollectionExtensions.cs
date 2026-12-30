@@ -13,12 +13,17 @@ public static class MediatorServiceCollectionExtensions
         typeof(IPipelineBehavior<,>),
         typeof(IStreamRequestHandler<,>),
         typeof(IStreamPipelineBehavior<,>),
+        typeof(IRequestPreProcessor<>),
+        typeof(IRequestPostProcessor<,>),
     };
  
-    private static readonly Type[] OpenBehaviorInterfaces =
+    // Open generics the scan registers against the open service type (see the loop in AddTransitioMediator).
+    private static readonly Type[] OpenScannedInterfaces =
     {
         typeof(IPipelineBehavior<,>),
         typeof(IStreamPipelineBehavior<,>),
+        typeof(IRequestPreProcessor<>),
+        typeof(IRequestPostProcessor<,>),
     };
  
     /// <summary>
@@ -140,25 +145,25 @@ public static class MediatorServiceCollectionExtensions
         // types could match), so those still require explicit closed registration.
         foreach (var type in allTypes.Where(t => t.IsGenericTypeDefinition))
         {
-            foreach (var openBehavior in OpenBehaviorInterfaces)
+            foreach (var openInterface in OpenScannedInterfaces)
             {
-                var pipelineInterface = type.GetInterfaces()
-                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == openBehavior);
+                var implemented = type.GetInterfaces()
+                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == openInterface);
  
-                if (pipelineInterface == null)
+                if (implemented == null)
                     continue;
  
-                // Require the interface's TRequest/TResponse to be exactly the type's own generic
-                // parameters, in the same order — i.e. genuinely `IPipelineBehavior<TRequest, TResponse>`
-                // over the type's own two parameters, not (e.g.) IPipelineBehavior<TRequest, string> with
-                // a padded, unused second type parameter, or IPipelineBehavior<TRequest, TRequest> reusing
-                // one parameter twice. A plain arity/count check alone would miss both of those shapes,
-                // registering an implementation that can't actually satisfy every closed request MakeGenericType
-                // constructs it for, and crashing at first resolution instead of being skipped safely here.
-                if (!pipelineInterface.GetGenericArguments().SequenceEqual(type.GetGenericArguments()))
+                // Require the interface's type arguments to be exactly the type's own generic parameters, in the
+                // same order: genuinely `IPipelineBehavior<TRequest, TResponse>` over the type's own two
+                // parameters, not (e.g.) IPipelineBehavior<TRequest, string> with a padded, unused second type
+                // parameter, or IPipelineBehavior<TRequest, TRequest> reusing one parameter twice. A plain
+                // arity/count check alone would miss both of those shapes, registering an implementation that
+                // can't actually satisfy every closed request MakeGenericType constructs it for, and crashing at
+                // first resolution instead of being skipped safely here.
+                if (!implemented.GetGenericArguments().SequenceEqual(type.GetGenericArguments()))
                     continue;
  
-                services.TryAddEnumerable(new ServiceDescriptor(openBehavior, type, lifetime));
+                services.TryAddEnumerable(new ServiceDescriptor(openInterface, type, lifetime));
             }
         }
  

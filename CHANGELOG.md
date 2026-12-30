@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] - 2027-01-10
 ### Added
+- **`Transitio.Mediator`** - `IRequestPreProcessor<TRequest>` and `IRequestPostProcessor<TRequest, TResponse>`:
+  read-only hooks that run directly around the handler, inside every pipeline behavior (so a short-circuiting
+  behavior skips them and a transaction behavior covers them). Run in registration order; an exception stops the
+  request, and post-processors do not run when the handler throws. Closed registrations and open generics are found by `AddTransitioMediator` scanning. `Send` only. See `docs/mediator.md`.
 - **`Transitio.Mediator`** - streaming requests. `IStreamRequest<T>`, `IStreamRequestHandler<TRequest, T>` (returns
   `IAsyncEnumerable<T>`), `IStreamPipelineBehavior<TRequest, T>` and `ISender.CreateStream(...)` (typed and `object`
   overloads). A missing handler or null request throws at the call; the handler and behaviors run when the sequence is
