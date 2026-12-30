@@ -1,6 +1,5 @@
-
 namespace Transitio.Assertions;
-
+ 
 /// <summary>
 /// Shared ordering and range assertions for comparable value types. The self-referential
 /// <typeparamref name="TAssertions"/> lets derived types (e.g. <see cref="NumericAssertions{T}"/>)
@@ -17,7 +16,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
         : base(subject)
     {
     }
-
+ 
     /// <summary>Asserts the value equals <paramref name="expected"/>.</summary>
     public AndConstraint<TAssertions> Be(T expected, string because = "", params object[] becauseArgs)
     {
@@ -25,7 +24,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
             $"Expected value to be {Formatter.Format(expected)}{Reason(because, becauseArgs)}, but found {Formatter.Format(Subject)}.");
         return Continue;
     }
-
+ 
     /// <summary>Asserts the value does not equal <paramref name="unexpected"/>.</summary>
     public AndConstraint<TAssertions> NotBe(T unexpected, string because = "", params object[] becauseArgs)
     {
@@ -33,7 +32,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
             $"Expected value not to be {Formatter.Format(unexpected)}{Reason(because, becauseArgs)}, but it was.");
         return Continue;
     }
-
+ 
     /// <summary>Asserts the value is strictly greater than <paramref name="expected"/>.</summary>
     public AndConstraint<TAssertions> BeGreaterThan(T expected, string because = "", params object[] becauseArgs)
     {
@@ -41,7 +40,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
             $"Expected value to be greater than {Formatter.Format(expected)}{Reason(because, becauseArgs)}, but found {Formatter.Format(Subject)}.");
         return Continue;
     }
-
+ 
     /// <summary>Asserts the value is greater than or equal to <paramref name="expected"/>.</summary>
     public AndConstraint<TAssertions> BeGreaterThanOrEqualTo(T expected, string because = "", params object[] becauseArgs)
     {
@@ -49,7 +48,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
             $"Expected value to be greater than or equal to {Formatter.Format(expected)}{Reason(because, becauseArgs)}, but found {Formatter.Format(Subject)}.");
         return Continue;
     }
-
+ 
     /// <summary>Asserts the value is strictly less than <paramref name="expected"/>.</summary>
     public AndConstraint<TAssertions> BeLessThan(T expected, string because = "", params object[] becauseArgs)
     {
@@ -57,7 +56,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
             $"Expected value to be less than {Formatter.Format(expected)}{Reason(because, becauseArgs)}, but found {Formatter.Format(Subject)}.");
         return Continue;
     }
-
+ 
     /// <summary>Asserts the value is less than or equal to <paramref name="expected"/>.</summary>
     public AndConstraint<TAssertions> BeLessThanOrEqualTo(T expected, string because = "", params object[] becauseArgs)
     {
@@ -65,7 +64,18 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
             $"Expected value to be less than or equal to {Formatter.Format(expected)}{Reason(because, becauseArgs)}, but found {Formatter.Format(Subject)}.");
         return Continue;
     }
-
+ 
+    /// <summary>Asserts the value is non-null and satisfies <paramref name="predicate"/>.</summary>
+    public AndConstraint<TAssertions> Match(Func<T, bool> predicate, string because = "", params object[] becauseArgs)
+    {
+        if (predicate == null)
+            throw new ArgumentNullException(nameof(predicate));
+ 
+        Guard(Subject.HasValue && predicate(Subject.Value),
+            $"Expected value {Formatter.Format(Subject)} to match the predicate{Reason(because, becauseArgs)}, but it did not.");
+        return Continue;
+    }
+ 
     /// <summary>Asserts the value lies within the inclusive range [<paramref name="minimum"/>, <paramref name="maximum"/>].</summary>
     public AndConstraint<TAssertions> BeInRange(T minimum, T maximum, string because = "", params object[] becauseArgs)
     {
@@ -74,7 +84,7 @@ public abstract class ComparableAssertionsBase<T, TAssertions> : AssertionsBase<
         return Continue;
     }
 }
-
+ 
 /// <summary>
 /// Assertions for comparable value types that are not numbers - <see cref="DateTime"/>,
 /// <see cref="DateTimeOffset"/>, <see cref="TimeSpan"/>, <see cref="char"/>, etc.

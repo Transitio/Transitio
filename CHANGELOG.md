@@ -4,7 +4,57 @@ All notable changes to this project are documented in this file.
  
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.1.0] - 2026-12-31
  
+### Added
+- **`Transitio.Validation`** - conditional rules, collection rules and nested validators:
+  - `When` / `Unless` on a rule chain (governs the whole chain, evaluated before the property is read)
+    and as grouping blocks inside the validator (`When(x => ..., () => { RuleFor(...); })`, nestable).
+  - `RuleForEach` validates every element of a collection; failures are named `Items[0]`, `Items[1]`, ...
+  - `SetValidator` composes a child validator (instance or per-call factory, so self-referencing
+    validators work); failures are reported under the parent path (`Shipping.City`, `Lines[1].Sku`).
+    `WithMessage`/`WithErrorCode` after `SetValidator` throw `InvalidOperationException` rather than being ignored.
+    Nullable reference properties need no `!`, a base-type validator can validate a derived property, and
+    cyclic object graphs terminate (a validator is not re-entered for an instance it is already validating).
+    `RuleForEach` messages name the property (`'Tags' must not be empty.`); `PropertyName` carries the index.
+  - See `docs/validation.md` and the new demo in `samples/BasicSample`.
+ 
+- **`Transitio.Mapper`** - mapping hooks, null substitution and flattening:
+  - `BeforeMap` / `AfterMap` (with and without `IMappingContext`) on a map; `BeforeMap` sees the new or
+    supplied destination before members are mapped, `AfterMap` the final result. Base (`Include`d) hooks run first.
+  - `ForMember(..., o => o.NullSubstitute(value))` and `NullSubstituteWith(() => ...)` supply a value for
+    a null source member or `MapFrom` result (a type mismatch fails at configuration time).
+  - Flattening convention: `CustomerAddressCity` maps from `Customer.Address.City` with no `ForMember`;
+    exact matches and `ForMember` take precedence, null intermediates are skipped (the member keeps its initializer value), `SetIgnoreNullValues` applies to a null leaf, and
+    `AssertConfigurationIsValid()` understands it.
+  - See `docs/mapping-features.md` and the new demo in `samples/BasicSample`.
+- **Mediator: parallel notification publishing.** `AddTransitioMediator(o => o.PublishStrategy = NotificationPublishStrategy.Parallel, ...)`
+  starts all handlers before awaiting any. Sequential remains the default; failures from every handler are still
+  collected into one `AggregateException`.
+- **Mediator: `AddTransitioPipelineBehavior`** registers a behavior that is generic only in `TRequest` (fixed
+  response type) by closing it over the request types in the given assemblies. This is the supported route for
+  the "partially generic behavior" limitation noted in 1.4.0; the assembly scan itself is unchanged.
+- **Assertions:** `BeInAscendingOrder` / `BeInDescendingOrder` (default comparer, custom `IComparer<T>`, or key selector),
+  `BeSubsetOf`, `BeSupersetOf`, `ContainInOrder`, `ContainInConsecutiveOrder` and `Match(predicate)` for collections;
+  `BeCloseTo(expected, precision)` for `DateTime`, `DateTimeOffset` and `TimeSpan`; `Match(predicate)` for comparable and
+  numeric values and `Match<T>(predicate)` for objects. Ordering assertions compare strings ordinally (never by the
+  current culture; pass `StringComparer.CurrentCulture` to opt in) and report non-comparable elements with a clear
+  `InvalidOperationException` that points to the comparer and key-selector overloads.
+- **Dependency:** `Decorate<TService, TDecorator>()`, `Decorate(Type, Type)` and `Decorate<TService>(factory)` wrap
+  existing service registrations with a decorator. Lifetime and registration order are preserved, the container still
+  owns and disposes the inner instance, and repeated calls nest.
+ 
+### Fixed
+- **`Transitio.Mapper`** - collection properties whose elements need no mapping (`List<string>`, `string[]`,
+  `List<int>`, enum/`Guid` lists, sets, and same-typed objects without a `CreateMap`) were silently left
+  `null` on the destination; top-level `Map<List<string>>(...)` threw "Mapping not found". They are now copied
+  into the requested destination shape (array, `List<T>`, `IList<T>`, `IReadOnlyList<T>`, `HashSet<T>`,
+  `ISet<T>`). Dictionaries are still not mapped (unchanged). Property- and top-level collection mapping now share one implementation.
+- **Mediator:** the request-wrapper cache is now keyed by request type and response type, so sending the same
+  request as `Send<string>` and then `Send<object>` (covariant `IRequest<out TResponse>`) no longer throws
+  `InvalidCastException`; the second call reports a clear "no handler" error instead.
+
 ## [2.0.0] - 2026-12-22
  
 ### Breaking
@@ -251,7 +301,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  
 ### Added
 - Initial release of the Transitio mapping framework: `CreateMap`, profiles, name-based member mapping, nested object mapping, and `Microsoft.Extensions.DependencyInjection` integration via `Transitio.Dependency`.
- 
+
+[2.1.0]: https://github.com/Transitio/Transitio/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Transitio/Transitio/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/Transitio/Transitio/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/Transitio/Transitio/compare/v1.4.0...v1.5.0

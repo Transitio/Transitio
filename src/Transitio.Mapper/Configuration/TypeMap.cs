@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using Transitio.Mapper;
 
 /// <summary>
 /// Stores type-level mapping metadata including property mappings, custom converters, and included base type mappings.
@@ -33,4 +34,10 @@ public class TypeMap
     /// Stored as (source, context) => destination.
     /// </summary>
     public Delegate? ConverterDelegate { get; set; }
+ 
+    /// <summary>Hooks run on the freshly created (or supplied) destination before any member is mapped.</summary>
+    public List<Action<object, object, IMappingContext>> BeforeMapActions { get; } = new();
+ 
+    /// <summary>Hooks run after every member (including <c>ForMember</c> results) has been mapped.</summary>
+    public List<Action<object, object, IMappingContext>> AfterMapActions { get; } = new();
 }

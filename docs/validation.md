@@ -123,6 +123,61 @@ RuleFor(c => c.Name)
     .MaximumLength(50); // only runs if NotEmpty passed
 ```
  
+## Conditional rules
+ 
+`When` / `Unless` run a rule only if a condition on the object being validated holds. On a rule
+chain the condition governs the **whole chain**, wherever it appears, and is evaluated before the
+property is read - so it can guard a `null` parent. Several conditions on one rule must all hold.
+ 
+```csharp
+RuleFor(o => o.Coupon).NotEmpty().MinimumLength(3).When(o => o.IsGift);
+RuleFor(o => o.Shipping!.City).NotEmpty().When(o => o.Shipping != null);
+RuleFor(o => o.Notes).MaximumLength(200).Unless(o => o.Notes == null);
+```
+ 
+To apply a condition to several rules, group them in a `When`/`Unless` block inside the validator
+constructor (blocks can be nested; a rule must satisfy every enclosing condition):
+ 
+```csharp
+When(o => o.IsGift, () =>
+{
+    RuleFor(o => o.Coupon).NotEmpty();
+    RuleFor(o => o.GiftMessage).NotEmpty();
+});
+```
+ 
+## Collections: `RuleForEach`
+ 
+`RuleForEach` applies a rule chain to every element. Failures are named `Items[0]`, `Items[1]`, ...
+Messages name the property itself (`'Tags' must not be empty.`) while `PropertyName` carries the
+index. A `null` collection produces no failures (add `RuleFor(x => x.Items).NotNull()` to require it)
+and `Cascade(StopOnFirstFailure)` applies per element. The expression must select a property or field.
+ 
+```csharp
+RuleForEach(o => o.Tags).NotEmpty().MaximumLength(20);
+```
+ 
+## Nested validators: `SetValidator`
+ 
+`SetValidator` validates a property with another validator and reports its failures under the
+parent's path (`Shipping.City`, `Lines[1].Quantity`, `Order.Shipping.City`). Messages, codes and
+attempted values are the child's own, so `WithMessage` / `WithErrorCode` cannot follow
+`SetValidator` (they throw `InvalidOperationException`). A `null` value is skipped - pair it with
+`NotNull()` to require it.
+ 
+```csharp
+RuleFor(o => o.Shipping).NotNull().SetValidator(new AddressValidator());
+RuleForEach(o => o.Lines).SetValidator(new OrderLineValidator());
+ 
+// Self-referencing (tree) validators pick the child validator lazily:
+RuleForEach(n => n.Children!).SetValidator((_, _) => this);
+```
+ 
+Cyclic object graphs are safe: a validator that is already validating an instance higher up the call
+chain is not re-entered for that same instance, so validation terminates and each failure is reported
+once (at the first visit). The child may validate a base type of the property, and nullable reference
+properties need no `!`.
+ 
 ## Dependency injection
  
 `AddTransitioValidation` scans assemblies for concrete `IValidator<T>` implementations that have a
@@ -143,8 +198,5 @@ override it. Validators that need constructor dependencies should be registered 
  
 ## Not in this version
  
-The following are planned for a later release: `RuleForEach` for collection elements,
-child-validator composition (`SetValidator`), asynchronous validators, severity levels, and
-message localization.
- 
- 
+The following are planned for a later release: asynchronous validators, severity levels, rule sets,
+and message localization.

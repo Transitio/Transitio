@@ -90,8 +90,11 @@ public class TransitioMapperConfiguration
             }
 
             var sourceProp = sourceProps.FirstOrDefault(p => p.Name == destProp.Name);
-
-            // ✅ Missing source property
+ 
+            // ✅ Missing source property (unless the flattening convention resolves it, e.g. CustomerName <- Customer.Name)
+            if (sourceProp == null && Flattening.Resolve(sourceType, destProp.Name, destProp.PropertyType) != null)
+                continue;
+ 
             if (sourceProp == null)
             {
                 errors.Add($"Missing source property: {sourceType.Name}.{destProp.Name} for {destType.Name}");

@@ -1,27 +1,27 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Transitio.Mediator;
-
+ 
 namespace BasicSample.MediatorFeatures;
-
+ 
 // ============================================================================
 // Requests, notifications, handlers, and a pipeline behavior used by the
 // Transitio.Mediator feature demo.
 // ============================================================================
-
+ 
 // A request that returns a value.
 public sealed class Greet : IRequest<string>
 {
     public Greet(string name) => Name = name;
     public string Name { get; }
 }
-
+ 
 public sealed class GreetHandler : IRequestHandler<Greet, string>
 {
     public Task<string> Handle(Greet request, CancellationToken cancellationToken)
         => Task.FromResult($"Hello, {request.Name}!");
 }
-
+ 
 // A void request (no response) - demonstrates IRequest/IRequestHandler<TRequest> (Unit) instead
 // of the value-returning IRequest<TResponse>/IRequestHandler<TRequest,TResponse> above.
 public sealed class DoWork : IRequest
@@ -29,7 +29,7 @@ public sealed class DoWork : IRequest
     public DoWork(string tag) => Tag = tag;
     public string Tag { get; }
 }
-
+ 
 public sealed class DoWorkHandler : IRequestHandler<DoWork>
 {
     public Task Handle(DoWork request, CancellationToken cancellationToken)
@@ -38,7 +38,7 @@ public sealed class DoWorkHandler : IRequestHandler<DoWork>
         return Task.CompletedTask;
     }
 }
-
+ 
 // A CLOSED pipeline behavior - fixed to Greet/string, unlike the open-generic LoggingBehavior<,>
 // below. Discovered by the same assembly scan via the closed-interface path, not the open-generic
 // path.
@@ -50,14 +50,14 @@ public sealed class GreetAuditBehavior : IPipelineBehavior<Greet, string>
         return await next();
     }
 }
-
+ 
 // A notification with two handlers; both fire on publish.
 public sealed class UserRegistered : INotification
 {
     public UserRegistered(string email) => Email = email;
     public string Email { get; }
 }
-
+ 
 public sealed class SendWelcomeEmail : INotificationHandler<UserRegistered>
 {
     public Task Handle(UserRegistered notification, CancellationToken cancellationToken)
@@ -66,7 +66,7 @@ public sealed class SendWelcomeEmail : INotificationHandler<UserRegistered>
         return Task.CompletedTask;
     }
 }
-
+ 
 public sealed class WriteAuditLog : INotificationHandler<UserRegistered>
 {
     public Task Handle(UserRegistered notification, CancellationToken cancellationToken)
@@ -75,7 +75,7 @@ public sealed class WriteAuditLog : INotificationHandler<UserRegistered>
         return Task.CompletedTask;
     }
 }
-
+ 
 // An open-generic pipeline behavior that wraps every request. AddTransitioMediator's assembly
 // scan discovers it automatically and registers it against the open IPipelineBehavior<,> service
 // type, so no manual registration is needed.
@@ -91,7 +91,7 @@ public sealed class LoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TRe
         return response;
     }
 }
-
+ 
 // A notification with a handler that throws (declared first) and one that succeeds (declared
 // second) - both run even though the first one fails, and the failure surfaces afterward as an
 // AggregateException.
@@ -100,13 +100,13 @@ public sealed class FlakyNotification : INotification
     public FlakyNotification(string tag) => Tag = tag;
     public string Tag { get; }
 }
-
+ 
 public sealed class ThrowingHandler : INotificationHandler<FlakyNotification>
 {
     public Task Handle(FlakyNotification notification, CancellationToken cancellationToken)
         => throw new InvalidOperationException($"boom handling '{notification.Tag}'");
 }
-
+ 
 public sealed class SucceedingHandler : INotificationHandler<FlakyNotification>
 {
     public Task Handle(FlakyNotification notification, CancellationToken cancellationToken)
@@ -115,16 +115,31 @@ public sealed class SucceedingHandler : INotificationHandler<FlakyNotification>
         return Task.CompletedTask;
     }
 }
-
+ 
+// Two handlers that each take ~300 ms: Sequential publishing takes ~600 ms, Parallel ~300 ms.
+public sealed class SlowNotification : INotification
+{
+}
+ 
+public sealed class SlowHandlerOne : INotificationHandler<SlowNotification>
+{
+    public Task Handle(SlowNotification notification, CancellationToken cancellationToken) => Task.Delay(300, cancellationToken);
+}
+ 
+public sealed class SlowHandlerTwo : INotificationHandler<SlowNotification>
+{
+    public Task Handle(SlowNotification notification, CancellationToken cancellationToken) => Task.Delay(300, cancellationToken);
+}
+ 
 // A notification with zero registered handlers - Publish should be a no-op, not an error.
 public sealed class UnhandledNotification : INotification
 {
 }
-
+ 
 // A behavior fixed to a specific response type (string) - generic only in TRequest. Only
 // behaviors generic in BOTH type parameters are auto-discovered by AddTransitioMediator's
-// assembly scan, so this one is registered manually instead (see RunAsync step 8 for why that
-// registration has to close TRequest explicitly, unlike a fully-open behavior).
+// assembly scan, so this one is registered explicitly instead: per request type (RunAsync step 8)
+// or via AddTransitioPipelineBehavior (step 9), because the container can't register it as an open generic.
 public sealed class StringResponseAuditBehavior<TRequest> : IPipelineBehavior<TRequest, string>
     where TRequest : IRequest<string>
 {
@@ -135,13 +150,13 @@ public sealed class StringResponseAuditBehavior<TRequest> : IPipelineBehavior<TR
         return await next();
     }
 }
-
+ 
 public static class MediatorFeaturesDemo
 {
     public static async Task RunAsync()
     {
         Console.WriteLine("=== Transitio.Mediator features ===");
-
+ 
         // Scanning this assembly discovers handlers and every open-generic IPipelineBehavior<,> in
         // it, including LoggingFeatures.CorrelationLoggingBehavior<,> (which needs ILogger<>) - so
         // AddLogging() is required here even though this demo doesn't log anything itself.
@@ -149,31 +164,31 @@ public static class MediatorFeaturesDemo
             .AddLogging()
             .AddTransitioMediator(typeof(MediatorFeaturesDemo).Assembly)
             .BuildServiceProvider();
-
+ 
         var mediator = provider.GetRequiredService<IMediator>();
-
+ 
         // 1. Send a request through the pipeline to its single handler. GreetAuditBehavior
         //    (closed) and LoggingBehavior<,> (open-generic) both wrap it.
         var greeting = await mediator.Send(new Greet("Ada"));
         Console.WriteLine($"Send(Greet) -> {greeting}");
-
+ 
         // 2. Publish a notification to every registered handler.
         Console.WriteLine("Publish(UserRegistered) ->");
         await mediator.Publish(new UserRegistered("ada@example.com"));
-
+ 
         // 3. A void request (IRequest / IRequestHandler<TRequest>) - no response value.
         await mediator.Send(new DoWork("nightly-cleanup"));
-
+ 
         // 4. AddTransitioMediator with an explicit ServiceLifetime, overriding the default
         //    Transient, in its own container.
         var singletonProvider = new ServiceCollection()
             .AddLogging()
             .AddTransitioMediator(ServiceLifetime.Singleton, typeof(MediatorFeaturesDemo).Assembly)
             .BuildServiceProvider();
-
+ 
         var singletonMediator = singletonProvider.GetRequiredService<IMediator>();
         Console.WriteLine($"Send(Greet) with Singleton lifetime -> {await singletonMediator.Send(new Greet("Grace"))}");
-
+ 
         // 5. A notification with a handler that throws: the other handler for the same
         //    notification still runs, and the failure surfaces afterward as an AggregateException
         //    - one faulty handler never silently swallows the rest.
@@ -186,21 +201,20 @@ public static class MediatorFeaturesDemo
         {
             Console.WriteLine($"- Publish surfaced {ex.InnerExceptions.Count} failure(s) as AggregateException: {ex.InnerExceptions[0].Message}");
         }
-
+ 
         // 6. Publishing a notification with zero registered handlers is a no-op.
         await mediator.Publish(new UnhandledNotification());
         Console.WriteLine("Publish(UnhandledNotification) with no handlers -> completed as a no-op");
-
-        // 7. Response-widening footgun: IRequest<out TResponse> is covariant, so Send<object>(...)
-        //    compiles, but no handler is registered against IRequestHandler<Greet, object> (only
-        //    IRequestHandler<Greet, string> is) - it throws instead of silently succeeding. Uses a
-        //    fresh provider/mediator: the mediator caches one wrapper per request type (not per
-        //    request+response pair), so reusing the `mediator` above - which already built and
-        //    cached a Greet/string wrapper earlier in this demo - would hit that cached wrapper and
-        //    throw an unrelated InvalidCastException instead of the documented "no handler" error.
+ 
+        // 7. Response widening: IRequest<out TResponse> is covariant, so Send<object>(...) compiles,
+        //    but no handler is registered against IRequestHandler<Greet, object> (only
+        //    IRequestHandler<Greet, string> is) - it throws a clear "no handler" error instead of
+        //    silently succeeding, even on a mediator that has already handled Greet/string (the
+        //    wrapper cache is keyed by request type and response type).
         var widenedServices = new ServiceCollection().AddLogging();
         widenedServices.AddTransitioMediator(typeof(MediatorFeaturesDemo).Assembly);
         var widenedMediator = widenedServices.BuildServiceProvider().GetRequiredService<IMediator>();
+        await widenedMediator.Send(new Greet("warm-up"));   // caches the Greet/string wrapper first
         try
         {
             await widenedMediator.Send<object>(new Greet("Widened"));
@@ -210,7 +224,7 @@ public static class MediatorFeaturesDemo
         {
             Console.WriteLine($"- Send<object>(Greet) found no handler: {ex.Message}");
         }
-
+ 
         // 8. A partially-generic behavior (fixed to TResponse=string) isn't auto-discovered by the
         //    assembly scan - only behaviors generic in both type parameters are. Unlike a
         //    fully-open behavior (both type params free, same arity as IPipelineBehavior<,>), the
@@ -225,5 +239,30 @@ public static class MediatorFeaturesDemo
         var manualProvider = manualServices.BuildServiceProvider();
         var manualMediator = manualProvider.GetRequiredService<IMediator>();
         Console.WriteLine($"Send(Greet) with manually-registered partial-generic behavior -> {await manualMediator.Send(new Greet("Manual"))}");
+ 
+        // 9. The same partially-generic behavior via AddTransitioPipelineBehavior: it closes the behavior
+        //    over every concrete string-returning request type in the given assemblies (and skips any
+        //    that violate its constraints), so there is no per-request AddTransient to write.
+        var helperServices = new ServiceCollection().AddLogging();
+        helperServices.AddTransitioMediator(typeof(MediatorFeaturesDemo).Assembly);
+        helperServices.AddTransitioPipelineBehavior(typeof(StringResponseAuditBehavior<>), typeof(MediatorFeaturesDemo).Assembly);
+        var helperMediator = helperServices.BuildServiceProvider().GetRequiredService<IMediator>();
+        Console.WriteLine($"Send(Greet) with AddTransitioPipelineBehavior -> {await helperMediator.Send(new Greet("Helper"))}");
+ 
+        // 10. Parallel notification publishing: every handler is started before any is awaited, so
+        //     handlers overlap wherever they await. Sequential (the default) runs them one at a time.
+        //     Failures from every handler are still collected into one AggregateException.
+        foreach (var strategy in new[] { NotificationPublishStrategy.Sequential, NotificationPublishStrategy.Parallel })
+        {
+            var publishServices = new ServiceCollection().AddLogging();
+            publishServices.AddTransitioMediator(o => o.PublishStrategy = strategy);
+            publishServices.AddTransient<INotificationHandler<SlowNotification>, SlowHandlerOne>();
+            publishServices.AddTransient<INotificationHandler<SlowNotification>, SlowHandlerTwo>();
+            var publishMediator = publishServices.BuildServiceProvider().GetRequiredService<IMediator>();
+ 
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await publishMediator.Publish(new SlowNotification());
+            Console.WriteLine($"Publish with two 300 ms handlers, {strategy} -> {(clock.ElapsedMilliseconds >= 550 ? "one after the other (~600 ms)" : "overlapped (~300 ms)")}");
+        }
     }
 }

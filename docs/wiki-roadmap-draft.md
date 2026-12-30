@@ -14,21 +14,21 @@ Low effort, no breaking changes, each closes a real gap in current behavior.
 - **Transitio.Dependency** — `TryAddTransitio` for idempotent registration in composed applications.
 - **Transitio.Assertions** — `ContainKey`/`ContainValue` for dictionaries, `Guid` support.
  
-## Milestone 2 — v1.4.0 "Conditional & lifecycle" (target: 2026-09-19)
+## Milestone 2 — "Conditional & lifecycle" (Validation and Mapper items shipped in 2.1.0)
  
-Moderate effort, still purely additive.
+Moderate effort, still purely additive. Items marked ✅ shipped in v2.1.0; the rest are planned for v2.2.0.
  
-- **Transitio.Validation** — `When`/`Unless` conditional rules, `RuleForEach` for collection elements.
-- **Transitio.Mapper** — `BeforeMap`/`AfterMap` hooks, `NullSubstitute` and null-collection handling.
+- ✅ **Transitio.Validation** — `When`/`Unless` conditional rules, `RuleForEach` for collection elements.
+- ✅ **Transitio.Mapper** — `BeforeMap`/`AfterMap` hooks, `NullSubstitute` / `NullSubstituteWith` (null collections included).
 - **Transitio.Mediator** — Configurable parallel notification publishing.
 - **Transitio.Assertions** — `Should().Match(predicate)`, `BeCloseTo` for dates.
  
-## Milestone 3 — v1.5.0 "Structural composition" (target: 2026-10-17)
+## Milestone 3 — "Structural composition" (Validation and Mapper items shipped in 2.1.0)
  
 Larger design surface — nesting/composition semantics that need care to avoid future breaking changes.
  
-- **Transitio.Validation** — `SetValidator` for nested/child validator composition.
-- **Transitio.Mapper** — Flattening convention (dotted member matching, e.g. `Customer.Name` → `CustomerName`); reusable `IValueResolver<TSource,TDest,TMember>` classes.
+- ✅ **Transitio.Validation** — `SetValidator` for nested/child validator composition.
+- ✅ **Transitio.Mapper** — Flattening convention (e.g. `Customer.Name` → `CustomerName`). Still planned: reusable `IValueResolver<TSource,TDest,TMember>` classes.
 - **Transitio.Dependency** — `Decorate<TService,TDecorator>()`; `ValidateOnStart` hosted-service hook.
 - **Transitio.Assertions** — Collection ordering/subset assertions (`BeInAscendingOrder`, `BeSubsetOf`).
  
