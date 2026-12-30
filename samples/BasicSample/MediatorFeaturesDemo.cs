@@ -264,5 +264,67 @@ public static class MediatorFeaturesDemo
             await publishMediator.Publish(new SlowNotification());
             Console.WriteLine($"Publish with two 300 ms handlers, {strategy} -> {(clock.ElapsedMilliseconds >= 550 ? "one after the other (~600 ms)" : "overlapped (~300 ms)")}");
         }
+ 
+        // 11. Streaming requests: a handler yields items as it produces them (IAsyncEnumerable) and the caller
+        //     consumes them with await foreach. Creating the stream runs nothing; the handler (and any
+        //     IStreamPipelineBehavior wrapped around it) starts when enumeration starts. Here a closed behavior
+        //     (found by the scan) drops odd squares, and breaking out early stops the handler.
+        var streamServices = new ServiceCollection().AddLogging();
+        streamServices.AddTransitioMediator(typeof(MediatorFeaturesDemo).Assembly);
+        var streamMediator = streamServices.BuildServiceProvider().GetRequiredService<IMediator>();
+ 
+        var stream = streamMediator.CreateStream(new Squares(6));   // nothing has run yet
+        var squares = new List<int>();
+        await foreach (var square in stream)
+            squares.Add(square);
+        Console.WriteLine($"CreateStream(Squares(6)) with an even-only stream behavior -> [{string.Join(", ", squares)}]");
+ 
+        await foreach (var square in streamMediator.CreateStream(new Squares(1_000_000)))
+        {
+            if (square > 50) break;   // disposing the enumerator stops the handler; the other 999,990 are never produced
+        }
+        Console.WriteLine("Breaking out of an endless-looking stream early stopped the handler.");
+ 
+        try
+        {
+            streamMediator.CreateStream(new UnhandledStream());
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.WriteLine($"CreateStream without a handler -> {ex.Message}");
+        }
     }
 }
+ 
+// A stream request: the handler produces many items instead of one response.
+public sealed record Squares(int Count) : IStreamRequest<int>;
+ 
+public sealed class SquaresHandler : IStreamRequestHandler<Squares, int>
+{
+    public async IAsyncEnumerable<int> Handle(
+        Squares request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        for (var i = 1; i <= request.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();   // stands in for a page fetch
+            yield return i * i;
+        }
+    }
+}
+ 
+// A stream behavior wraps the sequence: this one keeps only the even squares.
+public sealed class EvenOnlyStreamBehavior : IStreamPipelineBehavior<Squares, int>
+{
+    public IAsyncEnumerable<int> Handle(Squares request, StreamHandlerDelegate<int> next, CancellationToken cancellationToken)
+        => Filter(next());
+ 
+    private static async IAsyncEnumerable<int> Filter(IAsyncEnumerable<int> source)
+    {
+        await foreach (var value in source)
+            if (value % 2 == 0)
+                yield return value;
+    }
+}
+ 
+public sealed record UnhandledStream : IStreamRequest<string>;
