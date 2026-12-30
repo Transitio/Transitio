@@ -180,10 +180,44 @@ public class CountingBehavior<TRequest, TResponse> : IStreamPipelineBehavior<TRe
 `ISender` gained `CreateStream` as a default interface method that throws `NotSupportedException`, so a hand-written
 `ISender`/`IMediator` (a test double, a decorator) keeps compiling; override it to forward streams.
  
+## Pre- and post-processors
+ 
+For work that only needs to *observe* a request, `IRequestPreProcessor<TRequest>` and
+`IRequestPostProcessor<TRequest, TResponse>` are simpler than a pipeline behavior: no `next`, no return value.
+ 
+```csharp
+public class AuditPre<TRequest> : IRequestPreProcessor<TRequest> where TRequest : notnull
+{
+    public Task Process(TRequest request, CancellationToken cancellationToken) { /* record the request */ return Task.CompletedTask; }
+}
+ 
+public class NotifyPost : IRequestPostProcessor<CreateOrder, int>
+{
+    public Task Process(CreateOrder request, int response, CancellationToken cancellationToken) { /* use the new id */ return Task.CompletedTask; }
+}
+```
+ 
+- **Position.** They sit directly around the handler, *inside* every behavior:
+  behaviors (outer) → pre-processors → handler → post-processors → behaviors (unwinding). A behavior that
+  short-circuits (validation, caching) skips both; a transaction or logging behavior covers them. A post-processor
+  sees the handler's response before outer behaviors can transform it.
+- **Order and failure.** Processors run one at a time in registration order. An exception from any stage propagates
+  unchanged and stops the remaining stages; post-processors do not run when the handler throws.
+- **Read-only.** They cannot replace the request or response or short-circuit. Use a behavior for that.
+- **Matching.** By the exact request type (closed registration) or an open generic (`AuditPre<TRequest>`,
+  `X<TRequest, TResponse>`), found by `AddTransitioMediator` assembly scanning like behaviors. The built-in container
+  does not resolve a processor for a base type or interface. An open-generic processor must use exactly the interface's
+  type parameters (`IRequestPreProcessor<TRequest>` over `X<TRequest>`, `IRequestPostProcessor<TRequest, TResponse>` over
+  `X<TRequest, TResponse>`); one that does not (for example a class implementing both interfaces, or fixing `TResponse`)
+  is skipped by the scan without an error. Use two separate classes, or register it yourself with
+  `services.AddTransient<IRequestPreProcessor<MyRequest>, X<MyRequest>>()`.
+- **Void requests** use `Unit` as `TResponse` (`IRequestPostProcessor<DoWork, Unit>`).
+- **Scope.** `Send` only; not notifications or streams (use `IStreamPipelineBehavior` for streams).
+ 
 ## Dependency injection
  
 `AddTransitioMediator` registers the mediator (`IMediator`, `ISender`, `IPublisher`) and scans
-assemblies for concrete request handlers, notification handlers, stream handlers, and **closed** request/stream pipeline behaviors,
+assemblies for concrete request handlers, notification handlers, stream handlers, request pre-/post-processors, and **closed** request/stream pipeline behaviors,
 registering each as its closed interface. Handlers are created by the container, so they may take
 constructor dependencies.
  
@@ -243,8 +277,8 @@ An optional `ServiceLifetime` overload is available; the behavior must be generi
 (or in both parameters).
  
 Open-generic `IRequestHandler<,>`/`INotificationHandler<>` implementations are not discovered by
-this scan — only pipeline behaviors (request and stream).
+this scan — only pipeline behaviors (request and stream) and processors.
  
 ## Not in this version
  
-The following are planned for a later release: `RequestPreProcessor` / `RequestPostProcessor` hooks, exception handlers, and streaming notifications.
+The following are planned for a later release: exception handlers and streaming notifications.

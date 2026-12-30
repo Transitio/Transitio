@@ -293,6 +293,16 @@ public static class MediatorFeaturesDemo
         {
             Console.WriteLine($"CreateStream without a handler -> {ex.Message}");
         }
+ 
+        // 12. Pre/post-processors: read-only hooks right around the handler, inside every behavior.
+        //     Found by the same assembly scan as handlers and behaviors.
+        var processorTrace = new List<string>();
+        var processorServices = new ServiceCollection().AddLogging();
+        processorServices.AddSingleton(processorTrace);
+        processorServices.AddTransitioMediator(typeof(Salute).Assembly);
+        var processorMediator = processorServices.BuildServiceProvider().GetRequiredService<IMediator>();
+        var processed = await processorMediator.Send(new Salute("Processors"));
+        Console.WriteLine($"Send(Salute) with pre/post-processors -> {processed}; order: {string.Join(" > ", processorTrace)}");
     }
 }
  
@@ -328,3 +338,41 @@ public sealed class EvenOnlyStreamBehavior : IStreamPipelineBehavior<Squares, in
 }
  
 public sealed record UnhandledStream : IStreamRequest<string>;
+ 
+public sealed record Salute(string Name) : IRequest<string>;
+ 
+public sealed class SaluteHandler : IRequestHandler<Salute, string>
+{
+    private readonly List<string> _trace;
+    public SaluteHandler(List<string> trace) => _trace = trace;
+ 
+    public Task<string> Handle(Salute request, CancellationToken cancellationToken)
+    {
+        _trace.Add("handler");
+        return Task.FromResult($"Salut, {request.Name}!");
+    }
+}
+ 
+public sealed class SaluteAuditPre : IRequestPreProcessor<Salute>
+{
+    private readonly List<string> _trace;
+    public SaluteAuditPre(List<string> trace) => _trace = trace;
+ 
+    public Task Process(Salute request, CancellationToken cancellationToken)
+    {
+        _trace.Add($"pre({request.Name})");
+        return Task.CompletedTask;
+    }
+}
+ 
+public sealed class SaluteAuditPost : IRequestPostProcessor<Salute, string>
+{
+    private readonly List<string> _trace;
+    public SaluteAuditPost(List<string> trace) => _trace = trace;
+ 
+    public Task Process(Salute request, string response, CancellationToken cancellationToken)
+    {
+        _trace.Add($"post({response})");
+        return Task.CompletedTask;
+    }
+}
