@@ -1,3 +1,4 @@
+using system.Linq;
 namespace Transitio.Office;
  
 /// <summary>The built, in-memory representation of a PDF document, produced by <see cref="PdfDocumentBuilder.Build"/>.</summary>
