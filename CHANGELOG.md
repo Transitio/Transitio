@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.2.0] - 2027-01-10
 ### Added
+- **`Transitio.Mediator`** - streaming requests. `IStreamRequest<T>`, `IStreamRequestHandler<TRequest, T>` (returns
+  `IAsyncEnumerable<T>`), `IStreamPipelineBehavior<TRequest, T>` and `ISender.CreateStream(...)` (typed and `object`
+  overloads). A missing handler or null request throws at the call; the handler and behaviors run when the sequence is
+  enumerated, once per enumeration; tokens from `CreateStream` and `WithCancellation` reach the handler. The scan finds stream
+  handlers and closed or open-generic stream behaviors. `CreateStream` is a default interface method on `ISender`
+  (throws `NotSupportedException`), so existing implementations still compile. See `docs/mediator.md`.
 - **`Transitio.Assertions`** - structural equivalency and small additions:
   - `BeEquivalentTo` / `NotBeEquivalentTo` on objects (and `BeEquivalentTo(expected, options)` on collections) compare
     members recursively: expectation-driven (anonymous types work), order-insensitive collections, dictionaries by key,

@@ -120,10 +120,70 @@ public class LoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, 
 }
 ```
  
+## Streaming requests
+ 
+A handler that produces many results over time implements `IStreamRequestHandler<TRequest, TResponse>` and returns an
+`IAsyncEnumerable<TResponse>`; callers consume it with `await foreach` over `CreateStream`:
+ 
+```csharp
+public record GetOrders(int Year) : IStreamRequest<OrderDto>;
+ 
+public class GetOrdersHandler : IStreamRequestHandler<GetOrders, OrderDto>
+{
+    public async IAsyncEnumerable<OrderDto> Handle(GetOrders request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var order in repository.StreamAsync(request.Year, cancellationToken))
+            yield return order.ToDto();
+    }
+}
+ 
+await foreach (var order in mediator.CreateStream(new GetOrders(2026), cancellationToken))
+    Process(order);
+```
+ 
+- `CreateStream` (on `ISender`/`IMediator`) throws immediately for a `null` request or when no handler is registered
+  (`InvalidOperationException` naming `IStreamRequestHandler<,>`). Nothing else runs until the sequence is enumerated, and
+  each enumeration runs the handler and pipeline again (a cold stream).
+- Every layer receives the token of the enumeration it runs for: the one passed to `CreateStream` combined with the one
+  supplied through `.WithCancellation(...)`. A behavior's `cancellationToken` parameter is that token, and the handler
+  gets it even when a behavior enumerates `next()` with a plain `await foreach`. A layer that returns `null` instead of a
+  sequence fails with a clear error.
+- Mark the handler's token parameter `[EnumeratorCancellation]`: it then receives the token passed to `CreateStream` and a
+  token supplied with `.WithCancellation(...)`. Breaking out of the `await foreach` early disposes the handler's iterator
+  (its `finally` blocks run). Exceptions thrown by the handler surface during enumeration.
+- A scoped mediator resolves the handler from its scope when `CreateStream` is called, so keep the scope alive until
+  the enumeration ends (do not return the sequence out of a `using var scope`). Handler and behavior instances are created once per
+  `CreateStream` call.
+- `CreateStream(object request)` is the type-erased overload (items come back as `object?`); the request's runtime type must
+  implement exactly one `IStreamRequest<T>`.
+- **Stream pipeline behaviors**, `IStreamPipelineBehavior<TRequest, TResponse>`, wrap the sequence the same way
+  `IPipelineBehavior` wraps a response: registration order, the first registered outermost. `Handle` returns the sequence to
+  enumerate: `next()` unchanged, a filtered or transformed version of it, or one of its own. They are separate from
+  `IPipelineBehavior`, which does not run for stream requests.
+ 
+```csharp
+public class CountingBehavior<TRequest, TResponse> : IStreamPipelineBehavior<TRequest, TResponse>
+    where TRequest : IStreamRequest<TResponse>
+{
+    public IAsyncEnumerable<TResponse> Handle(TRequest request, StreamHandlerDelegate<TResponse> next, CancellationToken ct)
+        => Count(next());
+ 
+    private static async IAsyncEnumerable<TResponse> Count(IAsyncEnumerable<TResponse> source)
+    {
+        var n = 0;
+        await foreach (var item in source) { n++; yield return item; }
+        Console.WriteLine($"streamed {n} items");
+    }
+}
+```
+ 
+`ISender` gained `CreateStream` as a default interface method that throws `NotSupportedException`, so a hand-written
+`ISender`/`IMediator` (a test double, a decorator) keeps compiling; override it to forward streams.
+ 
 ## Dependency injection
  
 `AddTransitioMediator` registers the mediator (`IMediator`, `ISender`, `IPublisher`) and scans
-assemblies for concrete request handlers, notification handlers, and **closed** pipeline behaviors,
+assemblies for concrete request handlers, notification handlers, stream handlers, and **closed** request/stream pipeline behaviors,
 registering each as its closed interface. Handlers are created by the container, so they may take
 constructor dependencies.
  
@@ -183,9 +243,8 @@ An optional `ServiceLifetime` overload is available; the behavior must be generi
 (or in both parameters).
  
 Open-generic `IRequestHandler<,>`/`INotificationHandler<>` implementations are not discovered by
-this scan — only pipeline behaviors.
+this scan — only pipeline behaviors (request and stream).
  
 ## Not in this version
  
-The following are planned for a later release: streaming requests (`IStreamRequest` /
-`IAsyncEnumerable`) and `RequestPreProcessor` / `RequestPostProcessor` hooks.
+The following are planned for a later release: `RequestPreProcessor` / `RequestPostProcessor` hooks, exception handlers, and streaming notifications.

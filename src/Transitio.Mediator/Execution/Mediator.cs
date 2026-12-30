@@ -17,6 +17,7 @@ internal sealed class Mediator : IMediator
     // needs its own closed wrapper.
     private readonly ConcurrentDictionary<(Type Request, Type Response), object> _requestWrappers = new();
     private readonly ConcurrentDictionary<Type, NotificationHandlerWrapperBase> _notificationWrappers = new();
+    private readonly ConcurrentDictionary<(Type Request, Type Response), StreamHandlerWrapperBase> _streamWrappers = new();
  
     public Mediator(IServiceProvider serviceProvider)
     {
@@ -45,6 +46,44 @@ internal sealed class Mediator : IMediator
     /// <inheritdoc />
     public Task Send(IRequest request, CancellationToken cancellationToken = default)
         => Send<Unit>(request, cancellationToken);
+ 
+    /// <inheritdoc />
+    public IAsyncEnumerable<TResponse> CreateStream<TResponse>(IStreamRequest<TResponse> request, CancellationToken cancellationToken = default)
+    {
+        if (request == null)
+            throw new ArgumentNullException(nameof(request));
+ 
+        var wrapper = (StreamHandlerWrapperBase<TResponse>)GetStreamWrapper(request.GetType(), typeof(TResponse));
+        return wrapper.Create(request, _serviceProvider, cancellationToken);
+    }
+ 
+    /// <inheritdoc />
+    public IAsyncEnumerable<object?> CreateStream(object request, CancellationToken cancellationToken = default)
+    {
+        if (request == null)
+            throw new ArgumentNullException(nameof(request));
+ 
+        var requestType = request.GetType();
+        var responseTypes = requestType.GetInterfaces()
+            .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IStreamRequest<>))
+            .Select(i => i.GetGenericArguments()[0])
+            .ToList();
+ 
+        if (responseTypes.Count == 0)
+            throw new ArgumentException($"'{requestType}' does not implement IStreamRequest<TResponse>.", nameof(request));
+        if (responseTypes.Count > 1)
+            throw new ArgumentException(
+                $"'{requestType}' implements IStreamRequest<TResponse> for several response types; use CreateStream<TResponse> to choose one.",
+                nameof(request));
+ 
+        return GetStreamWrapper(requestType, responseTypes[0]).CreateBoxed(request, _serviceProvider, cancellationToken);
+    }
+ 
+    private StreamHandlerWrapperBase GetStreamWrapper(Type requestType, Type responseType)
+        => _streamWrappers.GetOrAdd(
+            (requestType, responseType),
+            key => (StreamHandlerWrapperBase)Activator.CreateInstance(
+                typeof(StreamHandlerWrapper<,>).MakeGenericType(key.Request, key.Response))!);
  
     /// <inheritdoc />
     public Task Publish<TNotification>(TNotification notification, CancellationToken cancellationToken = default)
