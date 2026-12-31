@@ -136,6 +136,16 @@ jobs:
             --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
+      
+      # ✅ Publish Resilience
+      - name: Publish Resilience
+        if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
+        run: |
+          sleep 30
+          dotnet nuget push ./nupkgs/Transitio.Resilience*.nupkg \
+            --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
             
       # ✅ GitHub Release
       - name: Create GitHub Release

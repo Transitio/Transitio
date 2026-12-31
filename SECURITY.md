@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are provided for the latest released version of each Transitio package (Transitio.Mapper, Transitio.Dependency, Transitio.Validation, Transitio.Mediator, Transitio.Assertions, Transitio.Logging, Transitio.Office). Please upgrade to the latest version before reporting an issue.
+Security fixes are provided for the latest released version of each Transitio package (Transitio.Mapper, Transitio.Dependency, Transitio.Validation, Transitio.Mediator, Transitio.Assertions, Transitio.Logging, Transitio.Resilience, Transitio.Office). Please upgrade to the latest version before reporting an issue.
 
 ## Reporting a Vulnerability
 
