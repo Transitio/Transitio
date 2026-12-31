@@ -7,8 +7,9 @@
 [![NuGet](https://img.shields.io/nuget/v/Transitio.Assertions)](https://www.nuget.org/packages/Transitio.Assertions)
 [![NuGet](https://img.shields.io/nuget/v/Transitio.Logging)](https://www.nuget.org/packages/Transitio.Logging)
 [![NuGet](https://img.shields.io/nuget/v/Transitio.Office)](https://www.nuget.org/packages/Transitio.Office)
+[![NuGet](https://img.shields.io/nuget/v/Transitio.Resilience)](https://www.nuget.org/packages/Transitio.Resilience)
  
-Lightweight, high-performance .NET libraries for object mapping, dependency injection, validation, an in-process mediator, structured logging context, and dependency-free PDF/Word/Excel generation. Targets .NET 10 & .NET 11.
+Lightweight, high-performance .NET libraries for object mapping, dependency injection, validation, an in-process mediator, structured logging context, resilience policies, and dependency-free PDF/Word/Excel generation. Targets .NET 10 & .NET 11.
  
 ## Install
  
@@ -20,6 +21,7 @@ dotnet add package Transitio.Mediator     # in-process mediator
 dotnet add package Transitio.Assertions   # fluent test assertions
 dotnet add package Transitio.Logging      # structured, correlation-aware logging context
 dotnet add package Transitio.Office       # PDF, Word, and Excel generation
+dotnet add package Transitio.Resilience   # retry, timeout, fallback, circuit breaker
 ```
  
 ## Quick start
@@ -52,6 +54,7 @@ Full docs live in the **[project wiki](https://github.com/Transitio/Transitio/wi
 - [Transitio.Assertions](Transitio.Assertions)
 - [Transitio.Logging](https://github.com/Transitio/Transitio/wiki/Transitio.Logging)
 - [Transitio.Office](https://github.com/Transitio/Transitio/wiki/Transitio.Office)
+- [Transitio.Resilience](https://github.com/Transitio/Transitio/wiki/Transitio.Resilience)
 - [FAQ](https://github.com/Transitio/Transitio/wiki/FAQ)
 - [Roadmap](https://github.com/Transitio/Transitio/wiki/Roadmap)
 - [Contributing](https://github.com/Transitio/Transitio/wiki/Contributing)

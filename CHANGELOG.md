@@ -2,7 +2,29 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),  
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
- 
+
+## [2.3.0] 2027-01-20
+### Added
+- **`Transitio.Resilience`** - new package: resilience pipelines with no dependencies beyond DI abstractions. This
+  package provides **retry**: `new ResiliencePipelineBuilder().AddRetry(...).Build()`, then `ExecuteAsync` / `Execute`.
+  Constant, linear or exponential backoff with `MaxDelay` and optional jitter, a `DelayGenerator` override, retrying by
+  exception type (`Handle<T>`) or by returned value (`HandleResult<T>`), an `OnRetry` callback, and cancellation that is
+  honored between retries (a cancelled caller token is never retried). When the retries run out the last exception is
+  rethrown unchanged. Named pipelines via `services.AddTransitioResilience().AddPipeline(...)` and
+  `ResiliencePipelineProvider`. All waiting goes through `TimeProvider`, so tests can use `FakeTimeProvider`.
+  **Timeout**: `AddTimeout(TimeSpan)` / `AddTimeout(TimeoutOptions)` cancels the action through a linked token and throws
+  `TimeoutRejectedException` (a `TimeoutException`, so retries handle it by default); its position decides whether it limits
+  each attempt (inside a retry) or the whole call (outside). Caller cancellation always wins over the timeout.
+  **Fallback**: `AddFallbackValue(value)` / `AddFallback((outcome, ct) => ...)` / `AddFallback(FallbackOptions<T>)` return a
+  replacement result when a call fails or returns an unacceptable result; it applies only to calls whose result type is
+  exactly the fallback's type, never replaces caller cancellation, and shares `Handle<T>` / `HandleResult<T>` with retry.
+  **Circuit breaker**: `AddCircuitBreaker(...)` opens after `FailureThreshold` consecutive failures, rejects calls with
+  `CircuitBrokenException` (with `RetryAfter`) for `BreakDuration`, then lets a single trial call decide whether to close or
+  re-open; a `CircuitBreakerController` can `Isolate()` / `Reset()` it and read its `State`, and `OnOpened` / `OnHalfOpened` /
+  `OnClosed` report transitions. Thread-safe, per built pipeline; caller cancellation counts as neither failure nor success.
+  A documented, test-compiled `ResilienceBehavior<TRequest, TResponse>` recipe runs opted-in Mediator requests through a named
+  pipeline (no dependency between the packages). See `docs/resilience.md`.
+
 ## [2.2.0] - 2027-01-10
 ### Added
 - **`Transitio.Mediator`** - `IRequestPreProcessor<TRequest>` and `IRequestPostProcessor<TRequest, TResponse>`:

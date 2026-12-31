@@ -5,7 +5,8 @@ using BasicSample.ValidationFeatures;
 using BasicSample.MediatorFeatures;
 using BasicSample.LoggingFeatures;
 using BasicSample.OfficeFeatures;
- 
+using BasicSample.ResilienceFeatures;
+
 // Transitio.Assertions features: fluent Should() chains for objects, booleans, strings, numbers,
 // comparables (incl. a custom IComparable<T> struct), collections, dictionaries, Guid, and
 // exceptions (sync + async).
@@ -47,3 +48,9 @@ Console.WriteLine();
 // Transitio.Office features: PDF, Word, and Excel generation from scratch, with no third-party
 // dependency of any kind.
 OfficeFeaturesDemo.Run();
+
+Console.WriteLine();
+
+// Transitio.Resilience features: retry with backoff and jitter, result-based retries, cancellation, timeout,
+// fallback, circuit breaker, named pipelines from DI, and the Mediator recipe.
+await ResilienceFeaturesDemo.RunAsync();
